@@ -2,10 +2,186 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Склад</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #2481cc);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0 0 80px; background: var(--bg2); color: var(--text);
+         font: 16px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 12px 8px;
+         box-shadow: 0 1px 0 rgba(0,0,0,.06); }
+  .tabs { display: flex; gap: 8px; }
+  .tab { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: var(--bg2);
+         color: var(--text); font-size: 15px; font-weight: 600; }
+  .tab.active { background: var(--accent); color: var(--accent-text); }
+  .search { width: 100%; margin-top: 8px; padding: 10px 12px; border: 0; border-radius: 10px;
+            background: var(--bg2); color: var(--text); font-size: 15px; }
+  .wrap { padding: 12px; }
+  h3 { margin: 18px 4px 8px; font-size: 14px; letter-spacing: .04em; color: var(--hint);
+       text-transform: uppercase; }
+  .card { background: var(--bg); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .name { font-weight: 600; }
+  .price { white-space: nowrap; font-weight: 600; }
+  .sub { color: var(--hint); font-size: 14px; margin-top: 4px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+           font-weight: 600; margin-right: 6px; }
+  .ok { background: #dff5e3; color: #1b7a34; }
+  .warn { background: #fff1d6; color: #9a6200; }
+  .no { background: #fde2e2; color: #b42318; }
+  .items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
+  .items li { padding: 2px 0; }
+  .msg { text-align: center; color: var(--hint); padding: 40px 16px; }
+  .upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
+  button.refresh { display: block; margin: 12px auto 0; padding: 10px 18px; border: 0;
+                   border-radius: 10px; background: var(--accent); color: var(--accent-text);
+                   font-size: 15px; }
+</style>
 </head>
 <body>
-<h2>Mini App работает</h2>
+<div class="top">
+  <div class="tabs">
+    <button class="tab active" id="tab-stock">📦 Склад</button>
+    <button class="tab" id="tab-orders">📋 Заказы</button>
+  </div>
+  <input class="search" id="search" type="search" placeholder="Поиск">
+</div>
+<div class="wrap" id="content"><div class="msg">Загрузка…</div></div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwMG9OTanjsKICXdIHeIRtdHrBF_LW2Q0-FbZvDWEnCxVj02C2jPXU7BoDoVE-ooaJD/exec';
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+let tab = 'stock';
+let stock = null;
+let orders = null;
+
+const $content = document.getElementById('content');
+const $search = document.getElementById('search');
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function money(n) {
+  return (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' zł';
+}
+function qty(n) {
+  return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',');
+}
+
+async function api(action) {
+  const initData = tg ? tg.initData : '';
+  if (!initData) throw new Error('no_telegram');
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: action, initData: initData })
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || 'error');
+  return data.data;
+}
+
+function showError(e) {
+  let text = 'Не удалось загрузить данные. Попробуйте обновить.';
+  if (e.message === 'no_telegram') text = 'Откройте приложение из Telegram, из бота.';
+  if (e.message === 'unauthorized') text = 'Нет доступа. Ваш Telegram ID не в списке.';
+  $content.innerHTML = '<div class="msg">' + esc(text) + '</div>' +
+    '<button class="refresh" onclick="load(true)">Повторить</button>';
+}
+
+function renderStock() {
+  const q = $search.value.trim().toLowerCase();
+  const list = stock.filter(p => !q || (p.name + ' ' + p.pack).toLowerCase().includes(q));
+  const groups = [['Икра', '🟠 Икра'], ['Краб', '🦀 Краб'], ['Рыба', '🐟 Рыба']];
+  let html = '';
+  for (const [cat, title] of groups) {
+    const items = list.filter(p => p.cat === cat);
+    if (!items.length) continue;
+    html += '<h3>' + title + '</h3>';
+    for (const p of items) {
+      let badge;
+      if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
+      else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
+      else badge = '<span class="badge ok">доступно</span>';
+      const unit = esc(p.unit || 'шт');
+      html += '<div class="card"><div class="row"><div class="name">' +
+        esc(p.name) + ' ' + esc(p.pack) + '</div><div class="price">' + money(p.price) +
+        '</div></div><div class="sub">' + badge +
+        'Доступно: ' + qty(p.avail) + ' ' + unit +
+        ' · Остаток: ' + qty(p.stock) + ' · Бронь: ' + qty(p.reserved) + '</div></div>';
+    }
+  }
+  if (!html) html = '<div class="msg">Ничего не найдено</div>';
+  $content.innerHTML = html + '<div class="upd">Товаров: ' + list.length + '</div>';
+}
+
+function renderOrders() {
+  const q = $search.value.trim().toLowerCase();
+  const list = orders.filter(o => !q || String(o.client).toLowerCase().includes(q));
+  if (!list.length) { $content.innerHTML = '<div class="msg">Активных заказов нет</div>'; return; }
+  let html = '';
+  for (const o of list) {
+    const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
+    const items = (o.items || []).map(i =>
+      '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(Number(i.qty) * Number(i.price)) + '</li>'
+    ).join('');
+    html += '<div class="card"><div class="row"><div class="name">' + esc(o.client) +
+      '</div><div class="price">' + money(o.total) + '</div></div>' +
+      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(o.date) : '') + '</div>' +
+      '<ul class="items">' + items + '</ul>' +
+      '<div class="sub">🚚 ' + esc(o.delivery || '—') +
+      (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
+      (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' : '') + '</div>';
+  }
+  $content.innerHTML = html + '<div class="upd">Активных заказов: ' + list.length + '</div>' +
+    '<button class="refresh" onclick="load(true)">Обновить</button>';
+}
+
+function render() {
+  if (tab === 'stock' && stock) renderStock();
+  if (tab === 'orders' && orders) renderOrders();
+}
+
+async function load(force) {
+  try {
+    if (tab === 'stock' && (force || !stock)) {
+      $content.innerHTML = '<div class="msg">Загрузка…</div>';
+      stock = await api('getStock');
+    }
+    if (tab === 'orders' && (force || !orders)) {
+      $content.innerHTML = '<div class="msg">Загрузка…</div>';
+      orders = await api('getOrders');
+    }
+    render();
+  } catch (e) { showError(e); }
+}
+
+function setTab(t) {
+  tab = t;
+  document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
+  document.getElementById('tab-orders').classList.toggle('active', t === 'orders');
+  $search.value = '';
+  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту';
+  load(false);
+}
+
+document.getElementById('tab-stock').onclick = () => setTab('stock');
+document.getElementById('tab-orders').onclick = () => setTab('orders');
+$search.oninput = render;
+setTab('stock');
+</script>
 </body>
 </html>
