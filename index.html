@@ -84,21 +84,30 @@ function qty(n) {
 async function api(action) {
   const initData = tg ? tg.initData : '';
   if (!initData) throw new Error('no_telegram');
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: action, initData: initData })
-  });
-  const data = await res.json();
+  let res;
+  try {
+    res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, initData: initData })
+    });
+  } catch (e) {
+    throw new Error('network: ' + e.message);
+  }
+  const raw = await res.text();
+  let data;
+  try { data = JSON.parse(raw); }
+  catch (e) { throw new Error('bad_response: HTTP ' + res.status + ' ' + raw.slice(0, 120)); }
   if (!data.ok) throw new Error(data.error || 'error');
   return data.data;
 }
 
 function showError(e) {
-  let text = 'Не удалось загрузить данные. Попробуйте обновить.';
+  let text = 'Не удалось загрузить данные.';
   if (e.message === 'no_telegram') text = 'Откройте приложение из Telegram, из бота.';
   if (e.message === 'unauthorized') text = 'Нет доступа. Ваш Telegram ID не в списке.';
-  $content.innerHTML = '<div class="msg">' + esc(text) + '</div>' +
+  $content.innerHTML = '<div class="msg">' + esc(text) +
+    '<br><small>Причина: ' + esc(e.message) + '</small></div>' +
     '<button class="refresh" onclick="load(true)">Повторить</button>';
 }
 
