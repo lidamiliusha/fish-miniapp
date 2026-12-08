@@ -25,10 +25,18 @@
   .tab.active { background: var(--accent); color: var(--accent-text); }
   .search { width: 100%; margin-top: 8px; padding: 10px 12px; border: 0; border-radius: 10px;
             background: var(--bg2); color: var(--text); font-size: 15px; }
+  .chips { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .chip { flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 999px;
+          background: var(--bg2); color: var(--text); font-size: 14px; }
+  .chip.active { background: var(--accent); color: var(--accent-text); }
   .wrap { padding: 12px; }
   h3 { margin: 18px 4px 8px; font-size: 14px; letter-spacing: .04em; color: var(--hint);
        text-transform: uppercase; }
+  .summary { background: var(--bg); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px;
+             font-size: 14px; color: var(--hint); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .summary b { color: var(--text); }
   .card { background: var(--bg); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+  .card.click { cursor: pointer; }
   .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
   .name { font-weight: 600; }
   .price { white-space: nowrap; font-weight: 600; }
@@ -40,6 +48,7 @@
   .no { background: #fde2e2; color: #b42318; }
   .items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
   .items li { padding: 2px 0; }
+  .more { color: var(--accent); font-size: 13px; margin-top: 6px; }
   .msg { text-align: center; color: var(--hint); padding: 40px 16px; }
   .upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
   button.refresh { display: block; margin: 12px auto 0; padding: 10px 18px; border: 0;
@@ -54,6 +63,7 @@
     <button class="tab" id="tab-orders">📋 Заказы</button>
   </div>
   <input class="search" id="search" type="search" placeholder="Поиск">
+  <div class="chips" id="chips"></div>
 </div>
 <div class="wrap" id="content"><div class="msg">Загрузка…</div></div>
 
@@ -65,9 +75,14 @@ if (tg) { tg.ready(); tg.expand(); }
 let tab = 'stock';
 let stock = null;
 let orders = null;
+let stockCat = 'all';
+let onlyAvail = false;
+let orderFilter = 'all';
+const expanded = new Set();
 
 const $content = document.getElementById('content');
 const $search = document.getElementById('search');
+const $chips = document.getElementById('chips');
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -79,6 +94,10 @@ function money(n) {
 }
 function qty(n) {
   return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',');
+}
+function dateKey(s) {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || ''));
+  return m ? Number(m[3] + m[2] + m[1]) : Infinity;
 }
 
 async function api(action) {
@@ -111,14 +130,49 @@ function showError(e) {
     '<button class="refresh" onclick="load(true)">Повторить</button>';
 }
 
+function renderChips() {
+  let defs, isActive;
+  if (tab === 'stock') {
+    defs = [['all', 'Все'], ['Икра', '🟠 Икра'], ['Краб', '🦀 Краб'], ['Рыба', '🐟 Рыба'], ['_avail', '✅ Только в наличии']];
+    isActive = v => v === '_avail' ? onlyAvail : stockCat === v;
+  } else {
+    defs = [['all', 'Все'], ['unpaid', 'Не оплачены'], ['paid', 'Оплачены']];
+    isActive = v => orderFilter === v;
+  }
+  $chips.innerHTML = defs.map(d =>
+    '<button class="chip' + (isActive(d[0]) ? ' active' : '') + '" data-v="' + esc(d[0]) + '">' +
+    esc(d[1]) + '</button>').join('');
+}
+
+$chips.onclick = ev => {
+  const b = ev.target.closest('.chip');
+  if (!b) return;
+  const v = b.dataset.v;
+  if (tab === 'stock') {
+    if (v === '_avail') onlyAvail = !onlyAvail; else stockCat = v;
+  } else {
+    orderFilter = v;
+  }
+  renderChips();
+  render();
+};
+
 function renderStock() {
   const q = $search.value.trim().toLowerCase();
-  const list = stock.filter(p => !q || (p.name + ' ' + p.pack).toLowerCase().includes(q));
+  const list = stock.filter(p =>
+    (!q || (p.name + ' ' + p.pack).toLowerCase().includes(q)) &&
+    (stockCat === 'all' || p.cat === stockCat) &&
+    (!onlyAvail || p.avail > 0));
+  const free = list.filter(p => p.avail > 0).length;
   const groups = [['Икра', '🟠 Икра'], ['Краб', '🦀 Краб'], ['Рыба', '🐟 Рыба']];
-  let html = '';
+  let html = '<div class="summary"><span>Позиций: <b>' + list.length + '</b></span>' +
+    '<span>Есть в наличии: <b>' + free + '</b></span>' +
+    '<span>Всё в брони: <b>' + (list.length - free) + '</b></span></div>';
+  let any = false;
   for (const [cat, title] of groups) {
     const items = list.filter(p => p.cat === cat);
     if (!items.length) continue;
+    any = true;
     html += '<h3>' + title + '</h3>';
     for (const p of items) {
       let badge;
@@ -133,31 +187,60 @@ function renderStock() {
         ' · Остаток: ' + qty(p.stock) + ' · Бронь: ' + qty(p.reserved) + '</div></div>';
     }
   }
-  if (!html) html = '<div class="msg">Ничего не найдено</div>';
-  $content.innerHTML = html + '<div class="upd">Товаров: ' + list.length + '</div>';
+  if (!any) html += '<div class="msg">Ничего не найдено</div>';
+  $content.innerHTML = html + '<button class="refresh" onclick="load(true)">Обновить</button>';
 }
 
 function renderOrders() {
   const q = $search.value.trim().toLowerCase();
-  const list = orders.filter(o => !q || String(o.client).toLowerCase().includes(q));
-  if (!list.length) { $content.innerHTML = '<div class="msg">Активных заказов нет</div>'; return; }
-  let html = '';
-  for (const o of list) {
-    const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
-    const items = (o.items || []).map(i =>
-      '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(Number(i.qty) * Number(i.price)) + '</li>'
-    ).join('');
-    html += '<div class="card"><div class="row"><div class="name">' + esc(o.client) +
-      '</div><div class="price">' + money(o.total) + '</div></div>' +
-      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(o.date) : '') + '</div>' +
-      '<ul class="items">' + items + '</ul>' +
-      '<div class="sub">🚚 ' + esc(o.delivery || '—') +
-      (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
-      (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' : '') + '</div>';
+  const list = orders.filter(o =>
+    (!q || (String(o.client) + ' ' + String(o.id)).toLowerCase().includes(q)) &&
+    (orderFilter === 'all' || (orderFilter === 'paid' ? o.paid : !o.paid)))
+    .sort((a, b) => dateKey(a.date) - dateKey(b.date));
+  if (!list.length) {
+    $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
+      '<button class="refresh" onclick="load(true)">Обновить</button>';
+    return;
   }
-  $content.innerHTML = html + '<div class="upd">Активных заказов: ' + list.length + '</div>' +
-    '<button class="refresh" onclick="load(true)">Обновить</button>';
+  const sum = list.reduce((s, o) => s + Number(o.total || 0), 0);
+  const unpaid = list.filter(o => !o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
+  let html = '<div class="summary"><span>Заказов: <b>' + list.length + '</b></span>' +
+    '<span>На сумму: <b>' + money(sum) + '</b></span>' +
+    '<span>Не оплачено: <b>' + money(unpaid) + '</b></span></div>';
+  for (const o of list) {
+    const open = expanded.has(o.id);
+    const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
+    const count = (o.items || []).length;
+    let details = '';
+    if (open) {
+      const items = (o.items || []).map(i =>
+        '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(Number(i.qty) * Number(i.price)) + '</li>'
+      ).join('');
+      details = '<ul class="items">' + items + '</ul>' +
+        '<div class="sub">🚚 ' + esc(o.delivery || '—') +
+        (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
+        (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' : '') +
+        '<div class="more">Свернуть ▲</div>';
+    } else {
+      details = '<div class="sub">Позиций: ' + count + ' · 🚚 ' + esc(o.delivery || '—') + '</div>' +
+        '<div class="more">Подробнее ▼</div>';
+    }
+    html += '<div class="card click" data-oid="' + esc(o.id) + '"><div class="row"><div class="name">' +
+      esc(o.client) + '</div><div class="price">' + money(o.total) + '</div></div>' +
+      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(o.date) : '') + '</div>' +
+      details + '</div>';
+  }
+  $content.innerHTML = html + '<button class="refresh" onclick="load(true)">Обновить</button>';
 }
+
+$content.addEventListener('click', ev => {
+  if (tab !== 'orders') return;
+  const card = ev.target.closest('[data-oid]');
+  if (!card) return;
+  const id = card.dataset.oid;
+  if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+  render();
+});
 
 function render() {
   if (tab === 'stock' && stock) renderStock();
@@ -183,7 +266,8 @@ function setTab(t) {
   document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
   document.getElementById('tab-orders').classList.toggle('active', t === 'orders');
   $search.value = '';
-  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту';
+  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту или номеру';
+  renderChips();
   load(false);
 }
 
