@@ -29,6 +29,10 @@
   .chip { flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 999px;
           background: var(--bg2); color: var(--text); font-size: 14px; }
   .chip.active { background: var(--accent); color: var(--accent-text); }
+  .sortrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px;
+             color: var(--hint); }
+  .sortrow select { border: 0; border-radius: 8px; padding: 6px 10px; background: var(--bg2);
+                    color: var(--text); font-size: 14px; }
   .wrap { padding: 12px; }
   h3 { margin: 18px 4px 8px; font-size: 14px; letter-spacing: .04em; color: var(--hint);
        text-transform: uppercase; }
@@ -64,6 +68,14 @@
   </div>
   <input class="search" id="search" type="search" placeholder="Поиск">
   <div class="chips" id="chips"></div>
+  <div class="sortrow" id="sortrow">
+    Сортировка:
+    <select id="sort">
+      <option value="name">по названию</option>
+      <option value="avail">по наличию</option>
+      <option value="price">по цене</option>
+    </select>
+  </div>
 </div>
 <div class="wrap" id="content"><div class="msg">Загрузка…</div></div>
 
@@ -72,17 +84,23 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwMG9OTanjsKICXdIHeIRtd
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
+const CAT_ORDER = ['Икра', 'Черная икра', 'Краб', 'Морепродукты', 'Рыба', 'Новая партия'];
+const CAT_EMOJI = { 'Икра': '🟠', 'Черная икра': '⚫', 'Краб': '🦀', 'Морепродукты': '🦐',
+                    'Рыба': '🐟', 'Новая партия': '🚚' };
+
 let tab = 'stock';
 let stock = null;
 let orders = null;
-let stockCat = 'all';
-let onlyAvail = false;
+let stockFilter = 'all';
+let stockSort = 'name';
 let orderFilter = 'all';
 const expanded = new Set();
 
 const $content = document.getElementById('content');
 const $search = document.getElementById('search');
 const $chips = document.getElementById('chips');
+const $sortrow = document.getElementById('sortrow');
+const $sort = document.getElementById('sort');
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -97,7 +115,21 @@ function qty(n) {
 }
 function dateKey(s) {
   const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || ''));
-  return m ? Number(m[3] + m[2] + m[1]) : Infinity;
+  return m ? Number(m[3] + m[2] + m[1]) : -1;
+}
+function timeStr() {
+  const d = new Date();
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+
+function cats() {
+  const set = new Set((stock || []).map(p => String(p.cat || '').trim()).filter(Boolean));
+  const known = CAT_ORDER.filter(c => set.has(c));
+  const extra = [...set].filter(c => !CAT_ORDER.includes(c)).sort((a, b) => a.localeCompare(b, 'pl'));
+  return known.concat(extra);
+}
+function catTitle(c) {
+  return (CAT_EMOJI[c] ? CAT_EMOJI[c] + ' ' : '') + c;
 }
 
 async function api(action) {
@@ -130,50 +162,67 @@ function showError(e) {
     '<button class="refresh" onclick="load(true)">Повторить</button>';
 }
 
-function renderChips() {
-  let defs, isActive;
+function renderControls() {
   if (tab === 'stock') {
-    defs = [['all', 'Все'], ['Икра', '🟠 Икра'], ['Краб', '🦀 Краб'], ['Рыба', '🐟 Рыба'], ['_avail', '✅ Только в наличии']];
-    isActive = v => v === '_avail' ? onlyAvail : stockCat === v;
+    const defs = [['all', 'Все']]
+      .concat(cats().map(c => [c, catTitle(c)]))
+      .concat([['_avail', '✅ В наличии'], ['_reserved', '⏳ Забронировано'], ['_hasres', '🔖 С бронью']]);
+    $chips.innerHTML = defs.map(d =>
+      '<button class="chip' + (stockFilter === d[0] ? ' active' : '') +
+      '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
+    $sortrow.style.display = 'flex';
+    $sort.value = stockSort;
   } else {
-    defs = [['all', 'Все'], ['unpaid', 'Не оплачены'], ['paid', 'Оплачены']];
-    isActive = v => orderFilter === v;
+    const defs = [['all', 'Все'], ['unpaid', '❌ Не оплачены'], ['paid', '✅ Оплачены']];
+    $chips.innerHTML = defs.map(d =>
+      '<button class="chip' + (orderFilter === d[0] ? ' active' : '') +
+      '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
+    $sortrow.style.display = 'none';
   }
-  $chips.innerHTML = defs.map(d =>
-    '<button class="chip' + (isActive(d[0]) ? ' active' : '') + '" data-v="' + esc(d[0]) + '">' +
-    esc(d[1]) + '</button>').join('');
 }
 
 $chips.onclick = ev => {
   const b = ev.target.closest('.chip');
   if (!b) return;
-  const v = b.dataset.v;
-  if (tab === 'stock') {
-    if (v === '_avail') onlyAvail = !onlyAvail; else stockCat = v;
-  } else {
-    orderFilter = v;
-  }
-  renderChips();
+  if (tab === 'stock') stockFilter = b.dataset.v;
+  else orderFilter = b.dataset.v;
+  renderControls();
+  render();
+};
+
+$sort.onchange = () => {
+  stockSort = $sort.value;
   render();
 };
 
 function renderStock() {
   const q = $search.value.trim().toLowerCase();
-  const list = stock.filter(p =>
-    (!q || (p.name + ' ' + p.pack).toLowerCase().includes(q)) &&
-    (stockCat === 'all' || p.cat === stockCat) &&
-    (!onlyAvail || p.avail > 0));
+  const known = cats();
+  let list = stock.filter(p => {
+    if (q && !(p.name + ' ' + p.pack).toLowerCase().includes(q)) return false;
+    if (known.includes(stockFilter) && String(p.cat).trim() !== stockFilter) return false;
+    if (stockFilter === '_avail' && !(p.avail > 0)) return false;
+    if (stockFilter === '_reserved' && !(p.avail <= 0)) return false;
+    if (stockFilter === '_hasres' && !(p.reserved > 0)) return false;
+    return true;
+  });
+  if (stockSort === 'name') list.sort((a, b) => (a.name + a.pack).localeCompare(b.name + b.pack, 'pl'));
+  if (stockSort === 'avail') list.sort((a, b) => Number(b.avail) - Number(a.avail));
+  if (stockSort === 'price') list.sort((a, b) => Number(b.price) - Number(a.price));
+
   const free = list.filter(p => p.avail > 0).length;
-  const groups = [['Икра', '🟠 Икра'], ['Краб', '🦀 Краб'], ['Рыба', '🐟 Рыба']];
+  const value = list.reduce((s, p) => s + Number(p.stock || 0) * Number(p.price || 0), 0);
   let html = '<div class="summary"><span>Позиций: <b>' + list.length + '</b></span>' +
-    '<span>Есть в наличии: <b>' + free + '</b></span>' +
-    '<span>Всё в брони: <b>' + (list.length - free) + '</b></span></div>';
+    '<span>В наличии: <b>' + free + '</b></span>' +
+    '<span>В брони: <b>' + (list.length - free) + '</b></span>' +
+    '<span>Остаток на: <b>' + money(value) + '</b></span></div>';
+
   let any = false;
-  for (const [cat, title] of groups) {
-    const items = list.filter(p => p.cat === cat);
+  for (const cat of known) {
+    const items = list.filter(p => String(p.cat).trim() === cat);
     if (!items.length) continue;
     any = true;
-    html += '<h3>' + title + '</h3>';
+    html += '<h3>' + esc(catTitle(cat)) + '</h3>';
     for (const p of items) {
       let badge;
       if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
@@ -188,30 +237,43 @@ function renderStock() {
     }
   }
   if (!any) html += '<div class="msg">Ничего не найдено</div>';
-  $content.innerHTML = html + '<button class="refresh" onclick="load(true)">Обновить</button>';
+  html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
+    '<button class="refresh" onclick="load(true)">Обновить</button>';
+  $content.innerHTML = html;
 }
 
 function renderOrders() {
   const q = $search.value.trim().toLowerCase();
-  const list = orders.filter(o =>
-    (!q || (String(o.client) + ' ' + String(o.id)).toLowerCase().includes(q)) &&
-    (orderFilter === 'all' || (orderFilter === 'paid' ? o.paid : !o.paid)))
-    .sort((a, b) => dateKey(a.date) - dateKey(b.date));
+  let list = orders.filter(o => {
+    if (orderFilter === 'paid' && !o.paid) return false;
+    if (orderFilter === 'unpaid' && o.paid) return false;
+    if (!q) return true;
+    const hay = String(o.client) + ' ' + String(o.id) + ' ' +
+      (o.items || []).map(i => i.name).join(' ');
+    return hay.toLowerCase().includes(q);
+  });
+  list = list.slice().sort((a, b) => dateKey(b.date) - dateKey(a.date));
+
   if (!list.length) {
     $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
+      '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
       '<button class="refresh" onclick="load(true)">Обновить</button>';
     return;
   }
   const sum = list.reduce((s, o) => s + Number(o.total || 0), 0);
-  const unpaid = list.filter(o => !o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
+  const paidSum = list.filter(o => o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
+  const unpaidSum = list.filter(o => !o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
+
   let html = '<div class="summary"><span>Заказов: <b>' + list.length + '</b></span>' +
-    '<span>На сумму: <b>' + money(sum) + '</b></span>' +
-    '<span>Не оплачено: <b>' + money(unpaid) + '</b></span></div>';
+    '<span>Сумма: <b>' + money(sum) + '</b></span>' +
+    '<span>Оплачено: <b>' + money(paidSum) + '</b></span>' +
+    '<span>Не оплачено: <b>' + money(unpaidSum) + '</b></span></div>';
+
   for (const o of list) {
     const open = expanded.has(o.id);
     const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
     const count = (o.items || []).length;
-    let details = '';
+    let details;
     if (open) {
       const items = (o.items || []).map(i =>
         '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(Number(i.qty) * Number(i.price)) + '</li>'
@@ -230,7 +292,9 @@ function renderOrders() {
       '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(o.date) : '') + '</div>' +
       details + '</div>';
   }
-  $content.innerHTML = html + '<button class="refresh" onclick="load(true)">Обновить</button>';
+  html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
+    '<button class="refresh" onclick="load(true)">Обновить</button>';
+  $content.innerHTML = html;
 }
 
 $content.addEventListener('click', ev => {
@@ -252,6 +316,9 @@ async function load(force) {
     if (tab === 'stock' && (force || !stock)) {
       $content.innerHTML = '<div class="msg">Загрузка…</div>';
       stock = await api('getStock');
+      if (stockFilter !== 'all' && !cats().includes(stockFilter) &&
+          !['_avail', '_reserved', '_hasres'].includes(stockFilter)) stockFilter = 'all';
+      renderControls();
     }
     if (tab === 'orders' && (force || !orders)) {
       $content.innerHTML = '<div class="msg">Загрузка…</div>';
@@ -266,8 +333,8 @@ function setTab(t) {
   document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
   document.getElementById('tab-orders').classList.toggle('active', t === 'orders');
   $search.value = '';
-  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту или номеру';
-  renderChips();
+  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту, номеру или товару';
+  renderControls();
   load(false);
 }
 
