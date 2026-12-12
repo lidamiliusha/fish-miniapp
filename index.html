@@ -94,6 +94,7 @@ let orders = null;
 let stockFilter = 'all';
 let stockSort = 'name';
 let orderFilter = 'all';
+let showZero = false;
 const expanded = new Set();
 
 const $content = document.getElementById('content');
@@ -166,7 +167,8 @@ function renderControls() {
   if (tab === 'stock') {
     const defs = [['all', 'Все']]
       .concat(cats().map(c => [c, catTitle(c)]))
-      .concat([['_avail', '✅ В наличии'], ['_reserved', '⏳ Забронировано'], ['_hasres', '🔖 С бронью']]);
+      .concat([['_avail', '✅ В наличии'], ['_reserved', '⏳ Забронировано'], ['_hasres', '🔖 С бронью'],
+               ['_zero', showZero ? '🙈 Скрыть нулевые' : '👁 Показать нулевые']]);
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (stockFilter === d[0] ? ' active' : '') +
       '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
@@ -184,8 +186,18 @@ function renderControls() {
 $chips.onclick = ev => {
   const b = ev.target.closest('.chip');
   if (!b) return;
-  if (tab === 'stock') stockFilter = b.dataset.v;
-  else orderFilter = b.dataset.v;
+  const v = b.dataset.v;
+  if (tab === 'stock') {
+    if (v === '_zero') {
+      showZero = !showZero;
+      renderControls();
+      render();
+      return;
+    }
+    stockFilter = v;
+  } else {
+    orderFilter = v;
+  }
   renderControls();
   render();
 };
@@ -200,6 +212,7 @@ function renderStock() {
   const known = cats();
   let list = stock.filter(p => {
     if (q && !(p.name + ' ' + p.pack).toLowerCase().includes(q)) return false;
+    if (!showZero && !(p.stock > 0)) return false;
     if (known.includes(stockFilter) && String(p.cat).trim() !== stockFilter) return false;
     if (stockFilter === '_avail' && !(p.avail > 0)) return false;
     if (stockFilter === '_reserved' && !(p.avail <= 0)) return false;
@@ -226,9 +239,9 @@ function renderStock() {
     for (const p of items) {
       let badge;
       if (p.stock <= 0) badge = '<span class="badge no">нет в наличии</span>';
-else if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
-else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
-else badge = '<span class="badge ok">доступно</span>';
+      else if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
+      else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
+      else badge = '<span class="badge ok">доступно</span>';
       const unit = esc(p.unit || 'шт');
       html += '<div class="card"><div class="row"><div class="name">' +
         esc(p.name) + ' ' + esc(p.pack) + '</div><div class="price">' + money(p.price) +
