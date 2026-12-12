@@ -225,9 +225,10 @@ function renderStock() {
     html += '<h3>' + esc(catTitle(cat)) + '</h3>';
     for (const p of items) {
       let badge;
-      if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
-      else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
-      else badge = '<span class="badge ok">доступно</span>';
+      if (p.stock <= 0) badge = '<span class="badge no">нет в наличии</span>';
+else if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
+else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
+else badge = '<span class="badge ok">доступно</span>';
       const unit = esc(p.unit || 'шт');
       html += '<div class="card"><div class="row"><div class="name">' +
         esc(p.name) + ' ' + esc(p.pack) + '</div><div class="price">' + money(p.price) +
