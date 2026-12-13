@@ -53,6 +53,9 @@
   .items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
   .items li { padding: 2px 0; }
   .more { color: var(--accent); font-size: 13px; margin-top: 6px; }
+  .addrbtns { display: flex; gap: 8px; margin-top: 8px; }
+  .mini { border: 0; border-radius: 8px; padding: 8px 12px; background: var(--bg2);
+          color: var(--accent); font-size: 14px; font-weight: 600; }
   .msg { text-align: center; color: var(--hint); padding: 40px 16px; }
   .upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
   button.refresh { display: block; margin: 12px auto 0; padding: 10px 18px; border: 0;
@@ -114,6 +117,7 @@ function money(n) {
 function qty(n) {
   return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',');
 }
+
 function dateKey(s) {
   s = String(s || '').trim();
   if (!s) return -1;
@@ -128,13 +132,13 @@ function dateKey(s) {
   if (m) return Number(new Date().getFullYear() + p2(m[2]) + p2(m[1]));
   return -1;
 }
-  function fmtDate(s) {
+function fmtDate(s) {
   const k = dateKey(s);
   if (k < 0) return String(s || '');
   const t = String(k);
   return t.slice(6, 8) + '.' + t.slice(4, 6) + '.' + t.slice(0, 4);
 }
-  function stripDate(s) {
+function stripDate(s) {
   return String(s || '').replace(/^\s*\d{1,2}[.\-/]\d{1,2}(?:[.\-/]\d{2,4})?/, '');
 }
 function parseTime(s) {
@@ -148,6 +152,35 @@ function parseTime(s) {
 function timeText(s) {
   return stripDate(s).trim();
 }
+function cleanAddr(s) {
+  return String(s || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;]+|[\s,;]+$/g, '');
+}
+function mapsUrl(s) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' +
+    encodeURIComponent(cleanAddr(s));
+}
+function copyText(t) {
+  const done = () => { if (tg && tg.showAlert) tg.showAlert('Адрес скопирован'); };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(done).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+
 function timeStr() {
   const d = new Date();
   return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
@@ -305,6 +338,7 @@ function renderOrders() {
     if (tb === null) return -1;
     return ta - tb;
   });
+
   if (!list.length) {
     $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
       '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
@@ -321,7 +355,7 @@ function renderOrders() {
     '<span>Оплачено: <b>' + money(paidSum) + '</b></span>' +
     '<span>Не оплачено: <b>' + money(unpaidSum) + '</b></span></div>';
 
- const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
   const now = new Date();
   const todayKey = dayKey(now);
   const yestKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -354,7 +388,11 @@ function renderOrders() {
       details = '<ul class="items">' + items + '</ul>' +
         '<div class="sub">🚚 ' + esc(o.delivery || '—') +
         (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
-        (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' : '') +
+        (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' +
+          '<div class="addrbtns">' +
+          '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
+          '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
+          '</div>' : '') +
         (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
         '<div class="more">Свернуть ▲</div>';
     } else {
@@ -373,6 +411,14 @@ function renderOrders() {
 }
 
 $content.addEventListener('click', ev => {
+  const mb = ev.target.closest('[data-map]');
+  if (mb) {
+    const u = mapsUrl(mb.dataset.map);
+    if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank');
+    return;
+  }
+  const cb = ev.target.closest('[data-copy]');
+  if (cb) { copyText(cb.dataset.copy); return; }
   if (tab !== 'orders') return;
   const card = ev.target.closest('[data-oid]');
   if (!card) return;
