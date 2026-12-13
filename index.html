@@ -274,6 +274,7 @@ function renderOrders() {
       '<button class="refresh" onclick="load(true)">Обновить</button>';
     return;
   }
+
   const sum = list.reduce((s, o) => s + Number(o.total || 0), 0);
   const paidSum = list.filter(o => o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
   const unpaidSum = list.filter(o => !o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
@@ -283,7 +284,27 @@ function renderOrders() {
     '<span>Оплачено: <b>' + money(paidSum) + '</b></span>' +
     '<span>Не оплачено: <b>' + money(unpaidSum) + '</b></span></div>';
 
+  const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  const now = new Date();
+  const todayKey = dayKey(now);
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yestKey = dayKey(yest);
+
+  function headLabel(k) {
+    if (k === todayKey) return 'Сегодня';
+    if (k === yestKey) return 'Вчера';
+    if (k > 0) return String(k).slice(6, 8) + '.' + String(k).slice(4, 6);
+    return 'Без даты';
+  }
+
+  let lastKey = null;
   for (const o of list) {
+    const k = dateKey(o.date);
+    if (k !== lastKey) {
+      html += '<h3>' + esc(headLabel(k)) + '</h3>';
+      lastKey = k;
+    }
+
     const open = expanded.has(o.id);
     const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
     const count = (o.items || []).length;
