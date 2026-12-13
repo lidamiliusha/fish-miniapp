@@ -117,14 +117,15 @@ function qty(n) {
 function dateKey(s) {
   s = String(s || '').trim();
   if (!s) return -1;
-  let m = /^(\d{2})[.\-/](\d{2})[.\-/](\d{4})/.exec(s);
-  if (m) return Number(m[3] + m[2] + m[1]);
-  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (m) return Number(m[1] + m[2] + m[3]);
-  m = /^(\d{2})[.\-/](\d{2})[.\-/](\d{2})$/.exec(s);
-  if (m) return Number('20' + m[3] + m[2] + m[1]);
-  m = /^(\d{2})[.\-/](\d{2})$/.exec(s);
-  if (m) return Number(new Date().getFullYear() + m[2] + m[1]);
+  const p2 = v => ('0' + v).slice(-2);
+  let m = /^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})/.exec(s);
+  if (m) return Number(m[3] + p2(m[2]) + p2(m[1]));
+  m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return Number(m[1] + p2(m[2]) + p2(m[3]));
+  m = /^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2})(?!\d)/.exec(s);
+  if (m) return Number('20' + p2(m[3]) + p2(m[2]) + p2(m[1]));
+  m = /^(\d{1,2})[.\-/](\d{1,2})(?![\d])/.exec(s);
+  if (m) return Number(new Date().getFullYear() + p2(m[2]) + p2(m[1]));
   return -1;
 }
   function fmtDate(s) {
