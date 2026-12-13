@@ -296,6 +296,7 @@ function renderOrders() {
         '<div class="sub">🚚 ' + esc(o.delivery || '—') +
         (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
         (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' : '') +
+        (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
         '<div class="more">Свернуть ▲</div>';
     } else {
       details = '<div class="sub">Позиций: ' + count + ' · 🚚 ' + esc(o.delivery || '—') + '</div>' +
