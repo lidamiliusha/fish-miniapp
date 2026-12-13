@@ -133,7 +133,7 @@ function dateKey(s) {
   const t = String(k);
   return t.slice(6, 8) + '.' + t.slice(4, 6) + '.' + t.slice(0, 4);
 }
-  unction stripDate(s) {
+  function stripDate(s) {
   return String(s || '').replace(/^\s*\d{1,2}[.\-/]\d{1,2}(?:[.\-/]\d{2,4})?/, '');
 }
 function parseTime(s) {
