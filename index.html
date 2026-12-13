@@ -281,7 +281,7 @@ function renderOrders() {
       (o.items || []).map(i => i.name).join(' ');
     return hay.toLowerCase().includes(q);
   });
-  list = list.slice().sort((a, b) => dateKey(b.date) - dateKey(a.date));
+  list = list.slice().sort((a, b) => dateKey(a.date) - dateKey(b.date));
 
   if (!list.length) {
     $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
@@ -299,15 +299,16 @@ function renderOrders() {
     '<span>Оплачено: <b>' + money(paidSum) + '</b></span>' +
     '<span>Не оплачено: <b>' + money(unpaidSum) + '</b></span></div>';
 
-  const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+ const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
   const now = new Date();
   const todayKey = dayKey(now);
-  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const yestKey = dayKey(yest);
+  const yestKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const tomKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 
   function headLabel(k) {
     if (k === todayKey) return 'Сегодня';
     if (k === yestKey) return 'Вчера';
+    if (k === tomKey) return 'Завтра';
     if (k > 0) return String(k).slice(6, 8) + '.' + String(k).slice(4, 6);
     return 'Без даты';
   }
