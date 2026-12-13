@@ -286,12 +286,7 @@ function renderStock() {
   if (stockSort === 'avail') list.sort((a, b) => Number(b.avail) - Number(a.avail));
   if (stockSort === 'price') list.sort((a, b) => Number(b.price) - Number(a.price));
 
-  const free = list.filter(p => p.avail > 0).length;
-  const value = list.reduce((s, p) => s + Number(p.stock || 0) * Number(p.price || 0), 0);
-  let html = '<div class="summary"><span>Позиций: <b>' + list.length + '</b></span>' +
-    '<span>В наличии: <b>' + free + '</b></span>' +
-    '<span>В брони: <b>' + (list.length - free) + '</b></span>' +
-    '<span>Остаток на: <b>' + money(value) + '</b></span></div>';
+  let html = '';
 
   let any = false;
   for (const cat of known) {
