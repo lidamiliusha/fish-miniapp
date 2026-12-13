@@ -115,8 +115,23 @@ function qty(n) {
   return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',');
 }
 function dateKey(s) {
-  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || ''));
-  return m ? Number(m[3] + m[2] + m[1]) : -1;
+  s = String(s || '').trim();
+  if (!s) return -1;
+  let m = /^(\d{2})[.\-/](\d{2})[.\-/](\d{4})/.exec(s);
+  if (m) return Number(m[3] + m[2] + m[1]);
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return Number(m[1] + m[2] + m[3]);
+  m = /^(\d{2})[.\-/](\d{2})[.\-/](\d{2})$/.exec(s);
+  if (m) return Number('20' + m[3] + m[2] + m[1]);
+  m = /^(\d{2})[.\-/](\d{2})$/.exec(s);
+  if (m) return Number(new Date().getFullYear() + m[2] + m[1]);
+  return -1;
+}
+  function fmtDate(s) {
+  const k = dateKey(s);
+  if (k < 0) return String(s || '');
+  const t = String(k);
+  return t.slice(6, 8) + '.' + t.slice(4, 6) + '.' + t.slice(0, 4);
 }
 function timeStr() {
   const d = new Date();
@@ -325,7 +340,7 @@ function renderOrders() {
     }
     html += '<div class="card click" data-oid="' + esc(o.id) + '"><div class="row"><div class="name">' +
       esc(o.client) + '</div><div class="price">' + money(o.total) + '</div></div>' +
-      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(o.date) : '') + '</div>' +
+      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
       details + '</div>';
   }
   html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
