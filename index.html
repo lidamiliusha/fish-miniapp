@@ -362,7 +362,8 @@ function renderOrders() {
     }
     html += '<div class="card click" data-oid="' + esc(o.id) + '"><div class="row"><div class="name">' +
       esc(o.client) + '</div><div class="price">' + money(o.total) + '</div></div>' +
-      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
+      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') +
+      (o.date && timeText(o.date) ? ' · 🕒 ' + esc(timeText(o.date)) : '') + '</div>' +
       details + '</div>';
   }
   html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
