@@ -100,6 +100,11 @@ button.refresh {
   background: var(--accent); color: var(--accent-text); font-size: 15px;
 }
 #map { height: 60vh; min-height: 320px; border-radius: 14px; overflow: hidden; z-index: 1; }
+  .map-item .row { align-items: baseline; }
+.map-item .items { margin: 6px 0 0; font-size: 14px; }
+.map-item .addrbtns { margin-top: 10px; }
+.leaflet-popup-content { margin: 10px 12px; }
+.leaflet-popup-content .items { margin: 6px 0 0; font-size: 14px; }
 .map-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .map-item {
   padding: 10px 12px; border-radius: 12px; background: var(--bg);
@@ -484,22 +489,55 @@ function renderMap() {
     return;
   }
 
+  function orderInfo(o) {
+    const items = (o.items || []).map(i =>
+      '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' +
+      money(Number(i.qty) * Number(i.price)) + '</li>').join('');
+    return '<ul class="items">' + items + '</ul>' +
+      '<div class="sub">🚚 ' + esc(o.delivery || '—') +
+      (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
+      (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '');
+  }
+
   rows.forEach(o => {
     const color = o.paid ? '#1b7a34' : '#b42318';
     const marker = L.circleMarker([o.lat, o.lng], {
       radius: 9, color: color, fillColor: color,
       fillOpacity: 0.85, weight: 2
     }).addTo(mapLayer);
-    marker.bindPopup(
-      '<b>' + esc(o.id) + '</b> · ' + esc(o.client) +
-      '<br>' + esc(cleanAddr(o.address)) +
-      '<br>' + esc(money(o.total)) + ' · ' + (o.paid ? 'оплачен' : 'не оплачен')
-    );
+
+    const popup = '<div class="pop"><div class="row"><div class="name">' +
+      esc(o.id) + ' · ' + esc(o.client) + '</div><div class="price">' +
+      money(o.total) + '</div></div>' +
+      '<div class="sub">' + (o.paid
+        ? '<span class="badge ok">оплачен</span>'
+        : '<span class="badge no">не оплачен</span>') +
+      (o.date ? '📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
+      '<div class="sub">📍 ' + esc(cleanAddr(o.address)) + '</div>' +
+      orderInfo(o) +
+      '<div class="addrbtns">' +
+      '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
+      '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
+      '</div></div>';
+
+    marker.bindPopup(popup, { maxWidth: 280 });
+
     const item = document.createElement('div');
     item.className = 'map-item';
-    item.innerHTML = '<b>' + esc(o.id) + '</b> · ' + esc(o.client) +
-      ' · ' + esc(money(o.total)) +
-      '<small>' + esc(cleanAddr(o.address)) + '</small>';
+    item.innerHTML = '<div class="row"><div class="name">' +
+      esc(o.id) + ' · ' + esc(o.client) + '</div><div class="price">' +
+      money(o.total) + '</div></div>' +
+      '<div class="sub">' + (o.paid
+        ? '<span class="badge ok">оплачен</span>'
+        : '<span class="badge no">не оплачен</span>') +
+      (o.date ? '📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
+      '<div class="sub">📍 ' + esc(cleanAddr(o.address)) + '</div>' +
+      orderInfo(o) +
+      '<div class="addrbtns">' +
+      '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
+      '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
+      '</div>';
+    item.querySelector('.addrbtns').onclick = ev => ev.stopPropagation();
     item.onclick = () => {
       mapObj.setView([o.lat, o.lng], 16);
       marker.openPopup();
