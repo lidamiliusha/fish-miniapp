@@ -5,62 +5,107 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Склад</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  :root {
-    --bg: var(--tg-theme-bg-color, #ffffff);
-    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
-    --text: var(--tg-theme-text-color, #111111);
-    --hint: var(--tg-theme-hint-color, #8a8f98);
-    --accent: var(--tg-theme-button-color, #2481cc);
-    --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 0 0 80px; background: var(--bg2); color: var(--text);
-         font: 16px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 12px 8px;
-         box-shadow: 0 1px 0 rgba(0,0,0,.06); }
-  .tabs { display: flex; gap: 8px; }
-  .tab { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: var(--bg2);
-         color: var(--text); font-size: 15px; font-weight: 600; }
-  .tab.active { background: var(--accent); color: var(--accent-text); }
-  .search { width: 100%; margin-top: 8px; padding: 10px 12px; border: 0; border-radius: 10px;
-            background: var(--bg2); color: var(--text); font-size: 15px; }
-  .chips { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
-  .chip { flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 999px;
-          background: var(--bg2); color: var(--text); font-size: 14px; }
-  .chip.active { background: var(--accent); color: var(--accent-text); }
-  .sortrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px;
-             color: var(--hint); }
-  .sortrow select { border: 0; border-radius: 8px; padding: 6px 10px; background: var(--bg2);
-                    color: var(--text); font-size: 14px; }
-  .wrap { padding: 12px; }
-  h3 { margin: 18px 4px 8px; font-size: 14px; letter-spacing: .04em; color: var(--hint);
-       text-transform: uppercase; }
-  .summary { background: var(--bg); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px;
-             font-size: 14px; color: var(--hint); display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .summary b { color: var(--text); }
-  .card { background: var(--bg); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
-  .card.click { cursor: pointer; }
-  .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-  .name { font-weight: 600; }
-  .price { white-space: nowrap; font-weight: 600; }
-  .sub { color: var(--hint); font-size: 14px; margin-top: 4px; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
-           font-weight: 600; margin-right: 6px; }
-  .ok { background: #dff5e3; color: #1b7a34; }
-  .warn { background: #fff1d6; color: #9a6200; }
-  .no { background: #fde2e2; color: #b42318; }
-  .items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
-  .items li { padding: 2px 0; }
-  .more { color: var(--accent); font-size: 13px; margin-top: 6px; }
-  .addrbtns { display: flex; gap: 8px; margin-top: 8px; }
-  .mini { border: 0; border-radius: 8px; padding: 8px 12px; background: var(--bg2);
-          color: var(--accent); font-size: 14px; font-weight: 600; }
-  .msg { text-align: center; color: var(--hint); padding: 40px 16px; }
-  .upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
-  button.refresh { display: block; margin: 12px auto 0; padding: 10px 18px; border: 0;
-                   border-radius: 10px; background: var(--accent); color: var(--accent-text);
-                   font-size: 15px; }
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+  --text: var(--tg-theme-text-color, #111111);
+  --hint: var(--tg-theme-hint-color, #8a8f98);
+  --accent: var(--tg-theme-button-color, #2481cc);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 0 0 80px;
+  background: var(--bg2);
+  color: var(--text);
+  font: 16px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.top {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--bg);
+  padding: 10px 12px 8px;
+  box-shadow: 0 1px 0 rgba(0,0,0,.06);
+}
+.tabs { display: flex; gap: 8px; }
+.tab {
+  flex: 1; padding: 10px; border: 0; border-radius: 10px;
+  background: var(--bg2); color: var(--text);
+  font-size: 15px; font-weight: 600;
+}
+.tab.active { background: var(--accent); color: var(--accent-text); }
+.search {
+  width: 100%; margin-top: 8px; padding: 10px 12px;
+  border: 0; border-radius: 10px;
+  background: var(--bg2); color: var(--text); font-size: 15px;
+}
+.chips {
+  display: flex; gap: 6px; margin-top: 8px;
+  overflow-x: auto; padding-bottom: 2px;
+}
+.chip {
+  flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 999px;
+  background: var(--bg2); color: var(--text); font-size: 14px;
+}
+.chip.active { background: var(--accent); color: var(--accent-text); }
+.sortrow {
+  display: flex; align-items: center; gap: 8px; margin-top: 8px;
+  font-size: 13px; color: var(--hint);
+}
+.sortrow select {
+  border: 0; border-radius: 8px; padding: 6px 10px;
+  background: var(--bg2); color: var(--text); font-size: 14px;
+}
+.wrap { padding: 12px; }
+h3 {
+  margin: 18px 4px 8px; font-size: 14px; letter-spacing: .04em;
+  color: var(--hint); text-transform: uppercase;
+}
+.summary {
+  background: var(--bg); border-radius: 14px; padding: 10px 14px;
+  margin-bottom: 10px; font-size: 14px; color: var(--hint);
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+}
+.summary b { color: var(--text); }
+.card { background: var(--bg); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+.card.click { cursor: pointer; }
+.row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.name { font-weight: 600; }
+.price { white-space: nowrap; font-weight: 600; }
+.sub { color: var(--hint); font-size: 14px; margin-top: 4px; }
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; margin-right: 6px;
+}
+.ok { background: #dff5e3; color: #1b7a34; }
+.warn { background: #fff1d6; color: #9a6200; }
+.no { background: #fde2e2; color: #b42318; }
+.items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
+.items li { padding: 2px 0; }
+.more { color: var(--accent); font-size: 13px; margin-top: 6px; }
+.addrbtns { display: flex; gap: 8px; margin-top: 8px; }
+.mini {
+  border: 0; border-radius: 8px; padding: 8px 12px;
+  background: var(--bg2); color: var(--accent);
+  font-size: 14px; font-weight: 600;
+}
+.msg { text-align: center; color: var(--hint); padding: 40px 16px; }
+.upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
+button.refresh {
+  display: block; margin: 12px auto 0; padding: 10px 18px;
+  border: 0; border-radius: 10px;
+  background: var(--accent); color: var(--accent-text); font-size: 15px;
+}
+#map { height: 60vh; min-height: 320px; border-radius: 14px; overflow: hidden; z-index: 1; }
+.map-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.map-item {
+  padding: 10px 12px; border-radius: 12px; background: var(--bg);
+  border: 1px solid rgba(0,0,0,.06); font-size: 14px; cursor: pointer;
+}
+.map-item small { display: block; color: var(--hint); margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -68,6 +113,7 @@
   <div class="tabs">
     <button class="tab active" id="tab-stock">📦 Склад</button>
     <button class="tab" id="tab-orders">📋 Заказы</button>
+    <button class="tab" id="tab-map">🗺 Карта</button>
   </div>
   <input class="search" id="search" type="search" placeholder="Поиск">
   <div class="chips" id="chips"></div>
@@ -81,19 +127,24 @@
   </div>
 </div>
 <div class="wrap" id="content"><div class="msg">Загрузка…</div></div>
-
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbwMG9OTanjsKICXdIHeIRtdHrBF_LW2Q0-FbZvDWEnCxVj02C2jPXU7BoDoVE-ooaJD/exec';
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
 const CAT_ORDER = ['Икра', 'Черная икра', 'Краб', 'Морепродукты', 'Рыба', 'Новая партия'];
-const CAT_EMOJI = { 'Икра': '🟠', 'Черная икра': '⚫', 'Краб': '🦀', 'Морепродукты': '🦐',
-                    'Рыба': '🐟', 'Новая партия': '🚚' };
+const CAT_EMOJI = {
+  'Икра': '🟠', 'Черная икра': '⚫', 'Краб': '🦀',
+  'Морепродукты': '🦐', 'Рыба': '🐟', 'Новая партия': '🚚'
+};
 
 let tab = 'stock';
 let stock = null;
 let orders = null;
+let mapData = null;
+let mapFilter = 'all';
+let mapObj = null;
+let mapLayer = null;
 let stockFilter = 'all';
 let stockSort = 'name';
 let orderFilter = 'all';
@@ -114,9 +165,7 @@ function esc(s) {
 function money(n) {
   return (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' zł';
 }
-function qty(n) {
-  return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',');
-}
+function qty(n) { return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ','); }
 
 function dateKey(s) {
   s = String(s || '').trim();
@@ -138,6 +187,10 @@ function fmtDate(s) {
   const t = String(k);
   return t.slice(6, 8) + '.' + t.slice(4, 6) + '.' + t.slice(0, 4);
 }
+function shortDate(k) {
+  const t = String(k);
+  return t.slice(6, 8) + '.' + t.slice(4, 6);
+}
 function stripDate(s) {
   return String(s || '').replace(/^\s*\d{1,2}[.\-/]\d{1,2}(?:[.\-/]\d{2,4})?/, '');
 }
@@ -149,9 +202,7 @@ function parseTime(s) {
   if (m) return Number(m[1]) * 60;
   return null;
 }
-function timeText(s) {
-  return stripDate(s).trim();
-}
+function timeText(s) { return stripDate(s).trim(); }
 function cleanAddr(s) {
   return String(s || '')
     .replace(/\([^)]*\)/g, ' ')
@@ -159,42 +210,32 @@ function cleanAddr(s) {
     .replace(/^[\s,;]+|[\s,;]+$/g, '');
 }
 function mapsUrl(s) {
-  return 'https://www.google.com/maps/dir/?api=1&destination=' +
-    encodeURIComponent(cleanAddr(s));
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(cleanAddr(s));
 }
 function copyText(t) {
   const done = () => { if (tg && tg.showAlert) tg.showAlert('Адрес скопирован'); };
   const fallback = () => {
     const ta = document.createElement('textarea');
-    ta.value = t;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); done(); } catch (e) {}
     document.body.removeChild(ta);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(t).then(done).catch(fallback);
-  } else {
-    fallback();
-  }
+  } else { fallback(); }
 }
-
 function timeStr() {
   const d = new Date();
   return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
 }
-
 function cats() {
   const set = new Set((stock || []).map(p => String(p.cat || '').trim()).filter(Boolean));
   const known = CAT_ORDER.filter(c => set.has(c));
   const extra = [...set].filter(c => !CAT_ORDER.includes(c)).sort((a, b) => a.localeCompare(b, 'pl'));
   return known.concat(extra);
 }
-function catTitle(c) {
-  return (CAT_EMOJI[c] ? CAT_EMOJI[c] + ' ' : '') + c;
-}
+function catTitle(c) { return (CAT_EMOJI[c] ? CAT_EMOJI[c] + ' ' : '') + c; }
 
 async function api(action) {
   const initData = tg ? tg.initData : '';
@@ -206,9 +247,7 @@ async function api(action) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: action, initData: initData })
     });
-  } catch (e) {
-    throw new Error('network: ' + e.message);
-  }
+  } catch (e) { throw new Error('network: ' + e.message); }
   const raw = await res.text();
   let data;
   try { data = JSON.parse(raw); }
@@ -226,24 +265,48 @@ function showError(e) {
     '<button class="refresh" onclick="load(true)">Повторить</button>';
 }
 
+function mapDates() {
+  const set = new Set();
+  (mapData || []).forEach(o => {
+    const k = dateKey(o.date);
+    if (k > 0) set.add(k);
+  });
+  return [...set].sort((a, b) => a - b);
+}
+
 function renderControls() {
   if (tab === 'stock') {
+    $search.style.display = '';
     const defs = [['all', 'Все']]
       .concat(cats().map(c => [c, catTitle(c)]))
-      .concat([['_avail', '✅ В наличии'], ['_reserved', '⏳ Забронировано'], ['_hasres', '🔖 С бронью'],
-               ['_zero', showZero ? '🙈 Скрыть нулевые' : '👁 Показать нулевые']]);
+      .concat([
+        ['_avail', '✅ В наличии'],
+        ['_reserved', '⏳ Забронировано'],
+        ['_hasres', '🔖 С бронью'],
+        ['_zero', showZero ? '🙈 Скрыть нулевые' : '👁 Показать нулевые']
+      ]);
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (stockFilter === d[0] ? ' active' : '') +
       '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
     $sortrow.style.display = 'flex';
     $sort.value = stockSort;
-  } else {
+    return;
+  }
+  if (tab === 'orders') {
+    $search.style.display = '';
     const defs = [['all', 'Все'], ['unpaid', '❌ Не оплачены'], ['paid', '✅ Оплачены']];
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (orderFilter === d[0] ? ' active' : '') +
       '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
     $sortrow.style.display = 'none';
+    return;
   }
+  $search.style.display = 'none';
+  $sortrow.style.display = 'none';
+  const defs = [['all', 'Все']].concat(mapDates().map(k => [String(k), shortDate(k)]));
+  $chips.innerHTML = defs.map(d =>
+    '<button class="chip' + (String(mapFilter) === String(d[0]) ? ' active' : '') +
+    '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
 }
 
 $chips.onclick = ev => {
@@ -251,24 +314,17 @@ $chips.onclick = ev => {
   if (!b) return;
   const v = b.dataset.v;
   if (tab === 'stock') {
-    if (v === '_zero') {
-      showZero = !showZero;
-      renderControls();
-      render();
-      return;
-    }
+    if (v === '_zero') { showZero = !showZero; renderControls(); render(); return; }
     stockFilter = v;
-  } else {
+  } else if (tab === 'orders') {
     orderFilter = v;
+  } else {
+    mapFilter = v;
   }
   renderControls();
   render();
 };
-
-$sort.onchange = () => {
-  stockSort = $sort.value;
-  render();
-};
+$sort.onchange = () => { stockSort = $sort.value; render(); };
 
 function renderStock() {
   const q = $search.value.trim().toLowerCase();
@@ -287,7 +343,6 @@ function renderStock() {
   if (stockSort === 'price') list.sort((a, b) => Number(b.price) - Number(a.price));
 
   let html = '';
-
   let any = false;
   for (const cat of known) {
     const items = list.filter(p => String(p.cat).trim() === cat);
@@ -303,8 +358,7 @@ function renderStock() {
       const unit = esc(p.unit || 'шт');
       html += '<div class="card"><div class="row"><div class="name">' +
         esc(p.name) + ' ' + esc(p.pack) + '</div><div class="price">' + money(p.price) +
-        '</div></div><div class="sub">' + badge +
-        'Доступно: ' + qty(p.avail) + ' ' + unit +
+        '</div></div><div class="sub">' + badge + 'Доступно: ' + qty(p.avail) + ' ' + unit +
         ' · Остаток: ' + qty(p.stock) + ' · Бронь: ' + qty(p.reserved) + '</div></div>';
     }
   }
@@ -333,14 +387,12 @@ function renderOrders() {
     if (tb === null) return -1;
     return ta - tb;
   });
-
   if (!list.length) {
     $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
       '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
       '<button class="refresh" onclick="load(true)">Обновить</button>';
     return;
   }
-
   const sum = list.reduce((s, o) => s + Number(o.total || 0), 0);
   const paidSum = list.filter(o => o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
   const unpaidSum = list.filter(o => !o.paid).reduce((s, o) => s + Number(o.total || 0), 0);
@@ -367,19 +419,16 @@ function renderOrders() {
   let lastKey = null;
   for (const o of list) {
     const k = dateKey(o.date);
-    if (k !== lastKey) {
-      html += '<h3>' + esc(headLabel(k)) + '</h3>';
-      lastKey = k;
-    }
-
+    if (k !== lastKey) { html += '<h3>' + esc(headLabel(k)) + '</h3>'; lastKey = k; }
     const open = expanded.has(o.id);
-    const paid = o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>';
+    const paid = o.paid ? '<span class="badge ok">оплачен</span>'
+                        : '<span class="badge no">не оплачен</span>';
     const count = (o.items || []).length;
     let details;
     if (open) {
       const items = (o.items || []).map(i =>
-        '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(Number(i.qty) * Number(i.price)) + '</li>'
-      ).join('');
+        '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' +
+        money(Number(i.qty) * Number(i.price)) + '</li>').join('');
       details = '<ul class="items">' + items + '</ul>' +
         '<div class="sub">🚚 ' + esc(o.delivery || '—') +
         (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
@@ -391,18 +440,76 @@ function renderOrders() {
         (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
         '<div class="more">Свернуть ▲</div>';
     } else {
-      details = '<div class="sub">Позиций: ' + count + ' · 🚚 ' + esc(o.delivery || '—') + '</div>' +
-        '<div class="more">Подробнее ▼</div>';
+      details = '<div class="sub">Позиций: ' + count + ' · 🚚 ' + esc(o.delivery || '—') +
+        '</div><div class="more">Подробнее ▼</div>';
     }
-    html += '<div class="card click" data-oid="' + esc(o.id) + '"><div class="row"><div class="name">' +
-      esc(o.client) + '</div><div class="price">' + money(o.total) + '</div></div>' +
-      '<div class="sub">' + paid + esc(o.id) + (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') +
-      (o.date && timeText(o.date) ? ' · 🕒 ' + esc(timeText(o.date)) : '') + '</div>' +
-      details + '</div>';
+    html += '<div class="card click" data-oid="' + esc(o.id) + '">' +
+      '<div class="row"><div class="name">' + esc(o.client) + '</div>' +
+      '<div class="price">' + money(o.total) + '</div></div>' +
+      '<div class="sub">' + paid + esc(o.id) +
+      (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') +
+      (o.date && timeText(o.date) ? ' · 🕒 ' + esc(timeText(o.date)) : '') +
+      '</div>' + details +
+      '</div>';
   }
   html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
     '<button class="refresh" onclick="load(true)">Обновить</button>';
   $content.innerHTML = html;
+}
+
+function renderMap() {
+  const fk = mapFilter === 'all' ? null : Number(mapFilter);
+  const rows = (mapData || []).filter(o => fk === null || dateKey(o.date) === fk);
+
+  if (!document.getElementById('map')) {
+    $content.innerHTML = '<div id="map"></div><div class="map-list" id="mapList"></div>';
+    mapObj = null;
+  }
+  if (!mapObj) {
+    mapObj = L.map('map').setView([52.23, 21.01], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(mapObj);
+    mapLayer = L.layerGroup().addTo(mapObj);
+  }
+
+  mapLayer.clearLayers();
+  const list = document.getElementById('mapList');
+  list.innerHTML = '';
+
+  if (!rows.length) {
+    $content.innerHTML = '<div class="msg">Для этой даты нет адресов</div>';
+    mapObj = null;
+    return;
+  }
+
+  rows.forEach(o => {
+    const color = o.paid ? '#1b7a34' : '#b42318';
+    const marker = L.circleMarker([o.lat, o.lng], {
+      radius: 9, color: color, fillColor: color,
+      fillOpacity: 0.85, weight: 2
+    }).addTo(mapLayer);
+    marker.bindPopup(
+      '<b>' + esc(o.id) + '</b> · ' + esc(o.client) +
+      '<br>' + esc(cleanAddr(o.address)) +
+      '<br>' + esc(money(o.total)) + ' · ' + (o.paid ? 'оплачен' : 'не оплачен')
+    );
+    const item = document.createElement('div');
+    item.className = 'map-item';
+    item.innerHTML = '<b>' + esc(o.id) + '</b> · ' + esc(o.client) +
+      ' · ' + esc(money(o.total)) +
+      '<small>' + esc(cleanAddr(o.address)) + '</small>';
+    item.onclick = () => {
+      mapObj.setView([o.lat, o.lng], 16);
+      marker.openPopup();
+    };
+    list.appendChild(item);
+  });
+
+  const bounds = L.latLngBounds(rows.map(o => [o.lat, o.lng]));
+  mapObj.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+  setTimeout(() => mapObj.invalidateSize(), 100);
 }
 
 $content.addEventListener('click', ev => {
@@ -425,6 +532,7 @@ $content.addEventListener('click', ev => {
 function render() {
   if (tab === 'stock' && stock) renderStock();
   if (tab === 'orders' && orders) renderOrders();
+  if (tab === 'map' && mapData) renderMap();
 }
 
 async function load(force) {
@@ -440,6 +548,12 @@ async function load(force) {
       $content.innerHTML = '<div class="msg">Загрузка…</div>';
       orders = await api('getOrders');
     }
+    if (tab === 'map' && (force || !mapData)) {
+      $content.innerHTML = '<div class="msg">Загрузка…</div>';
+      mapData = await api('getMap');
+      mapObj = null;
+      renderControls();
+    }
     render();
   } catch (e) { showError(e); }
 }
@@ -448,14 +562,17 @@ function setTab(t) {
   tab = t;
   document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
   document.getElementById('tab-orders').classList.toggle('active', t === 'orders');
+  document.getElementById('tab-map').classList.toggle('active', t === 'map');
   $search.value = '';
-  $search.placeholder = t === 'stock' ? 'Поиск по названию' : 'Поиск по клиенту, номеру или товару';
+  if (t === 'stock') $search.placeholder = 'Поиск по названию';
+  if (t === 'orders') $search.placeholder = 'Поиск по клиенту, номеру или товару';
   renderControls();
   load(false);
 }
 
 document.getElementById('tab-stock').onclick = () => setTab('stock');
 document.getElementById('tab-orders').onclick = () => setTab('orders');
+document.getElementById('tab-map').onclick = () => setTab('map');
 $search.oninput = render;
 setTab('stock');
 </script>
