@@ -133,6 +133,20 @@ function dateKey(s) {
   const t = String(k);
   return t.slice(6, 8) + '.' + t.slice(4, 6) + '.' + t.slice(0, 4);
 }
+  unction stripDate(s) {
+  return String(s || '').replace(/^\s*\d{1,2}[.\-/]\d{1,2}(?:[.\-/]\d{2,4})?/, '');
+}
+function parseTime(s) {
+  const t = stripDate(s);
+  let m = /(\d{1,2}):(\d{2})/.exec(t);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = /(\d{1,2})\s*[-–]\s*(\d{1,2})/.exec(t);
+  if (m) return Number(m[1]) * 60;
+  return null;
+}
+function timeText(s) {
+  return stripDate(s).trim();
+}
 function timeStr() {
   const d = new Date();
   return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
@@ -281,8 +295,15 @@ function renderOrders() {
       (o.items || []).map(i => i.name).join(' ');
     return hay.toLowerCase().includes(q);
   });
-  list = list.slice().sort((a, b) => dateKey(a.date) - dateKey(b.date));
-
+  list = list.slice().sort((a, b) => {
+    const da = dateKey(a.date), db = dateKey(b.date);
+    if (da !== db) return da - db;
+    const ta = parseTime(a.date), tb = parseTime(b.date);
+    if (ta === null && tb === null) return 0;
+    if (ta === null) return 1;
+    if (tb === null) return -1;
+    return ta - tb;
+  });
   if (!list.length) {
     $content.innerHTML = '<div class="msg">Заказов не найдено</div>' +
       '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
