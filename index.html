@@ -243,7 +243,7 @@ function cats() {
 }
 function catTitle(c) { return (CAT_EMOJI[c] ? CAT_EMOJI[c] + ' ' : '') + c; }
 
-async function api(action) {
+async function api(action, payload) {
   const initData = tg ? tg.initData : '';
   if (!initData) throw new Error('no_telegram');
   let res;
@@ -251,7 +251,7 @@ async function api(action) {
     res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: action, initData: initData })
+      body: JSON.stringify(Object.assign({ action: action, initData: initData }, payload || {}))
     });
   } catch (e) { throw new Error('network: ' + e.message); }
   const raw = await res.text();
@@ -454,6 +454,11 @@ function renderOrders() {
           '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
           '</div>' : '') +
         (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
+        '<div class="addrbtns">' +
+        '<button class="mini" data-paid="' + esc(o.id) + '" data-val="' +
+        (o.paid ? '0' : '1') + '">' +
+        (o.paid ? '↩️ Снять оплату' : '✅ Отметить оплату') + '</button>' +
+        '</div>' +
         '<div class="more">Свернуть ▲</div>';
     } else {
       details = '<div class="sub">Позиций: ' + count + ' · 🚚 ' + esc(o.delivery || '—') +
@@ -603,6 +608,26 @@ $content.addEventListener('click', ev => {
   }
   const cb = ev.target.closest('[data-copy]');
   if (cb) { copyText(cb.dataset.copy); return; }
+  const pb = ev.target.closest('[data-paid]');
+  if (pb && tab === 'orders') {
+    const id = pb.dataset.paid;
+    const val = pb.dataset.val === '1';
+    pb.disabled = true;
+    pb.textContent = 'Сохраняем…';
+    api('setPaid', { id: id, paid: val }).then(() => {
+      const o = orders.find(x => x.id === id);
+      if (o) o.paid = val;
+      render();
+    }).catch(e => {
+      pb.disabled = false;
+      pb.textContent = val ? '✅ Отметить оплату' : '↩️ Снять оплату';
+      const msg = e.message === 'order_closed'
+        ? 'Заказ уже закрыт, оплату менять нельзя.'
+        : 'Не удалось сохранить. Попробуйте ещё раз.';
+      if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
+    });
+    return;
+  }
   if (tab !== 'orders') return;
   const card = ev.target.closest('[data-oid]');
   if (!card) return;
