@@ -18,23 +18,20 @@
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0;
-  padding: 0 0 80px;
-  background: var(--bg2);
-  color: var(--text);
+  margin: 0; padding: 0 0 80px;
+  background: var(--bg2); color: var(--text);
   font: 16px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 .top {
   position: sticky; top: 0; z-index: 5;
-  background: var(--bg);
-  padding: 10px 12px 8px;
+  background: var(--bg); padding: 10px 12px 8px;
   box-shadow: 0 1px 0 rgba(0,0,0,.06);
 }
-.tabs { display: flex; gap: 8px; }
+.tabs { display: flex; gap: 6px; }
 .tab {
-  flex: 1; padding: 10px; border: 0; border-radius: 10px;
+  flex: 1; padding: 9px 4px; border: 0; border-radius: 10px;
   background: var(--bg2); color: var(--text);
-  font-size: 15px; font-weight: 600;
+  font-size: 13px; font-weight: 600;
 }
 .tab.active { background: var(--accent); color: var(--accent-text); }
 .search {
@@ -100,7 +97,7 @@ button.refresh {
   background: var(--accent); color: var(--accent-text); font-size: 15px;
 }
 #map { height: 60vh; min-height: 320px; border-radius: 14px; overflow: hidden; z-index: 1; }
-  .map-item .row { align-items: baseline; }
+.map-item .row { align-items: baseline; }
 .map-item .items { margin: 6px 0 0; font-size: 14px; }
 .map-item .addrbtns { margin-top: 10px; }
 .leaflet-popup-content { margin: 10px 12px; }
@@ -111,6 +108,8 @@ button.refresh {
   border: 1px solid rgba(0,0,0,.06); font-size: 14px; cursor: pointer;
 }
 .map-item small { display: block; color: var(--hint); margin-top: 2px; }
+.week-title { font-size: 15px; font-weight: 700; }
+.week-sec { margin-top: 10px; font-size: 14px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -119,6 +118,7 @@ button.refresh {
     <button class="tab active" id="tab-stock">📦 Склад</button>
     <button class="tab" id="tab-orders">📋 Заказы</button>
     <button class="tab" id="tab-map">🗺 Карта</button>
+    <button class="tab" id="tab-weeks">📅 Недели</button>
   </div>
   <input class="search" id="search" type="search" placeholder="Поиск">
   <div class="chips" id="chips"></div>
@@ -147,6 +147,7 @@ let tab = 'stock';
 let stock = null;
 let orders = null;
 let mapData = null;
+let weeks = null;
 let mapFilter = 'all';
 let mapObj = null;
 let mapLayer = null;
@@ -290,6 +291,7 @@ function renderControls() {
         ['_hasres', '🔖 С бронью'],
         ['_zero', showZero ? '🙈 Скрыть нулевые' : '👁 Показать нулевые']
       ]);
+    $chips.style.display = 'flex';
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (stockFilter === d[0] ? ' active' : '') +
       '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
@@ -300,18 +302,27 @@ function renderControls() {
   if (tab === 'orders') {
     $search.style.display = '';
     const defs = [['all', 'Все'], ['unpaid', '❌ Не оплачены'], ['paid', '✅ Оплачены']];
+    $chips.style.display = 'flex';
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (orderFilter === d[0] ? ' active' : '') +
       '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
     $sortrow.style.display = 'none';
     return;
   }
+  if (tab === 'map') {
+    $search.style.display = 'none';
+    $sortrow.style.display = 'none';
+    const defs = [['all', 'Все']].concat(mapDates().map(k => [String(k), shortDate(k)]));
+    $chips.style.display = 'flex';
+    $chips.innerHTML = defs.map(d =>
+      '<button class="chip' + (String(mapFilter) === String(d[0]) ? ' active' : '') +
+      '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
+    return;
+  }
   $search.style.display = 'none';
   $sortrow.style.display = 'none';
-  const defs = [['all', 'Все']].concat(mapDates().map(k => [String(k), shortDate(k)]));
-  $chips.innerHTML = defs.map(d =>
-    '<button class="chip' + (String(mapFilter) === String(d[0]) ? ' active' : '') +
-    '" data-v="' + esc(d[0]) + '">' + esc(d[1]) + '</button>').join('');
+  $chips.style.display = 'none';
+  $chips.innerHTML = '';
 }
 
 $chips.onclick = ev => {
@@ -323,7 +334,7 @@ $chips.onclick = ev => {
     stockFilter = v;
   } else if (tab === 'orders') {
     orderFilter = v;
-  } else {
+  } else if (tab === 'map') {
     mapFilter = v;
   }
   renderControls();
@@ -550,6 +561,39 @@ function renderMap() {
   setTimeout(() => mapObj.invalidateSize(), 100);
 }
 
+function renderWeeks() {
+  const list = weeks || [];
+  if (!list.length) {
+    $content.innerHTML = '<div class="msg">Активных заказов на будущие недели нет</div>' +
+      '<button class="refresh" onclick="load(true)">Обновить</button>';
+    return;
+  }
+  let html = '<div class="summary"><span>Недель: <b>' + list.length + '</b></span>' +
+    '<span>Считаются активные заказы с сегодняшнего дня</span></div>';
+
+  list.forEach(w => {
+    html += '<div class="card"><div class="row"><div class="week-title">📅 ' +
+      esc(w.label) + '</div></div>';
+    if (!w.sections.length) {
+      html += '<div class="sub">Закупка не требуется</div></div>';
+      return;
+    }
+    w.sections.forEach(s => {
+      const plain = Number(s.order) >= 10;
+      html += '<div class="week-sec">' + (plain ? esc(s.title) : esc(s.title)) + '</div>' +
+        '<ul class="items">' +
+        s.items.map(i => '<li>' + (plain ? '• ' : '') + esc(i.name) + ' — ' +
+          (i.unit === 'кг' ? qty(i.qty) + ' кг' : qty(i.qty) + ' шт') + '</li>').join('') +
+        '</ul>';
+    });
+    html += '</div>';
+  });
+
+  html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
+    '<button class="refresh" onclick="load(true)">Обновить</button>';
+  $content.innerHTML = html;
+}
+
 $content.addEventListener('click', ev => {
   const mb = ev.target.closest('[data-map]');
   if (mb) {
@@ -571,6 +615,7 @@ function render() {
   if (tab === 'stock' && stock) renderStock();
   if (tab === 'orders' && orders) renderOrders();
   if (tab === 'map' && mapData) renderMap();
+  if (tab === 'weeks' && weeks) renderWeeks();
 }
 
 async function load(force) {
@@ -592,6 +637,10 @@ async function load(force) {
       mapObj = null;
       renderControls();
     }
+    if (tab === 'weeks' && (force || !weeks)) {
+      $content.innerHTML = '<div class="msg">Загрузка…</div>';
+      weeks = await api('getBuy');
+    }
     render();
   } catch (e) { showError(e); }
 }
@@ -601,6 +650,7 @@ function setTab(t) {
   document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
   document.getElementById('tab-orders').classList.toggle('active', t === 'orders');
   document.getElementById('tab-map').classList.toggle('active', t === 'map');
+  document.getElementById('tab-weeks').classList.toggle('active', t === 'weeks');
   $search.value = '';
   if (t === 'stock') $search.placeholder = 'Поиск по названию';
   if (t === 'orders') $search.placeholder = 'Поиск по клиенту, номеру или товару';
@@ -611,6 +661,7 @@ function setTab(t) {
 document.getElementById('tab-stock').onclick = () => setTab('stock');
 document.getElementById('tab-orders').onclick = () => setTab('orders');
 document.getElementById('tab-map').onclick = () => setTab('map');
+document.getElementById('tab-weeks').onclick = () => setTab('weeks');
 $search.oninput = render;
 setTab('stock');
 </script>
