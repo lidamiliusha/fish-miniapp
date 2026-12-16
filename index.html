@@ -454,10 +454,11 @@ function renderOrders() {
           '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
           '</div>' : '') +
         (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
-        '<div class="addrbtns">' +
+                '<div class="addrbtns">' +
         '<button class="mini" data-paid="' + esc(o.id) + '" data-val="' +
         (o.paid ? '0' : '1') + '">' +
         (o.paid ? '↩️ Снять оплату' : '✅ Отметить оплату') + '</button>' +
+        '<button class="mini" data-issue="' + esc(o.id) + '">📦 Выдать</button>' +
         '</div>' +
         '<div class="more">Свернуть ▲</div>';
     } else {
@@ -626,6 +627,34 @@ $content.addEventListener('click', ev => {
         : 'Не удалось сохранить. Попробуйте ещё раз.';
       if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
     });
+    return;
+  }
+    const ib = ev.target.closest('[data-issue]');
+  if (ib && tab === 'orders') {
+    const id = ib.dataset.issue;
+    const ask = 'Выдать заказ ' + id + '?\nОстатки уменьшатся, бронь снимется, заказ закроется.';
+    const go = () => {
+      ib.disabled = true;
+      ib.textContent = 'Выдаём…';
+      api('issue', { id: id }).then(() => {
+        orders = null;
+        mapData = null;
+        if (tg && tg.showAlert) tg.showAlert('Заказ ' + id + ' выдан');
+        load(true);
+      }).catch(e => {
+        ib.disabled = false;
+        ib.textContent = '📦 Выдать';
+        const msg = e.message === 'order_closed'
+          ? 'Заказ уже закрыт.'
+          : 'Не удалось выдать. Попробуйте ещё раз.';
+        if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
+      });
+    };
+    if (tg && tg.showConfirm) {
+      tg.showConfirm(ask, ok => { if (ok) go(); });
+    } else if (confirm(ask)) {
+      go();
+    }
     return;
   }
   if (tab !== 'orders') return;
