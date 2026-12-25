@@ -39,19 +39,13 @@ body {
   border: 0; border-radius: 10px;
   background: var(--bg2); color: var(--text); font-size: 15px;
 }
-.chips {
-  display: flex; gap: 6px; margin-top: 8px;
-  overflow-x: auto; padding-bottom: 2px;
-}
+.chips { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
 .chip {
   flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 999px;
   background: var(--bg2); color: var(--text); font-size: 14px;
 }
 .chip.active { background: var(--accent); color: var(--accent-text); }
-.sortrow {
-  display: flex; align-items: center; gap: 8px; margin-top: 8px;
-  font-size: 13px; color: var(--hint);
-}
+.sortrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--hint); }
 .sortrow select {
   border: 0; border-radius: 8px; padding: 6px 10px;
   background: var(--bg2); color: var(--text); font-size: 14px;
@@ -82,13 +76,16 @@ h3 {
 .no { background: #fde2e2; color: #b42318; }
 .items { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
 .items li { padding: 2px 0; }
+.items li.wait { color: #9a6200; }
 .more { color: var(--accent); font-size: 13px; margin-top: 6px; }
-.addrbtns { display: flex; gap: 8px; margin-top: 8px; }
+.addrbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .mini {
   border: 0; border-radius: 8px; padding: 8px 12px;
   background: var(--bg2); color: var(--accent);
   font-size: 14px; font-weight: 600;
 }
+.mini.danger { color: #b42318; }
+.mini[disabled] { opacity: .6; }
 .msg { text-align: center; color: var(--hint); padding: 40px 16px; }
 .upd { text-align: center; color: var(--hint); font-size: 13px; margin-top: 12px; }
 button.refresh {
@@ -110,6 +107,30 @@ button.refresh {
 .map-item small { display: block; color: var(--hint); margin-top: 2px; }
 .week-title { font-size: 15px; font-weight: 700; }
 .week-sec { margin-top: 10px; font-size: 14px; font-weight: 600; }
+.modal {
+  position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.45);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
+  background: var(--bg); border-radius: 16px 16px 0 0; padding: 16px 14px 24px;
+}
+.sheet h4 { margin: 0 0 10px; font-size: 17px; }
+.sheet label { display: block; margin-top: 12px; font-size: 13px; color: var(--hint); }
+.sheet input, .sheet textarea, .sheet select {
+  width: 100%; margin-top: 4px; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: var(--bg2); color: var(--text); font: inherit; font-size: 15px;
+}
+.sheet textarea { min-height: 70px; resize: vertical; }
+.sheet .two { display: flex; gap: 8px; }
+.sheet .two > div { flex: 1; }
+.sheet .btns { display: flex; gap: 8px; margin-top: 16px; }
+.sheet .btns button {
+  flex: 1; padding: 12px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 600;
+  background: var(--bg2); color: var(--text);
+}
+.sheet .btns button.primary { background: var(--accent); color: var(--accent-text); }
+.sheet .note { font-size: 12px; color: var(--hint); margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -137,10 +158,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwMG9OTanjsKICXdIHeIRtd
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-const CAT_ORDER = ['Икра', 'Черная икра', 'Краб', 'Морепродукты', 'Рыба', 'Новая партия'];
+const CAT_ORDER = ['Икра', 'Чёрная икра', 'Краб', 'Морепродукты', 'Рыба', 'Новая партия'];
 const CAT_EMOJI = {
-  'Икра': '🟠', 'Черная икра': '⚫', 'Краб': '🦀',
-  'Морепродукты': '🦐', 'Рыба': '🐟', 'Новая партия': '🚚'
+  'Икра': '🔴', 'Чёрная икра': '⚫', 'Краб': '🦀',
+  'Морепродукты': '🦐', 'Рыба': '🐟', 'Новая партия': '🆕'
 };
 
 let tab = 'stock';
@@ -208,7 +229,7 @@ function parseTime(s) {
   if (m) return Number(m[1]) * 60;
   return null;
 }
-function timeText(s) { return stripDate(s).trim(); }
+function timeText(s) { return stripDate(s).replace(/^[\s·]+/, '').trim(); }
 function cleanAddr(s) {
   return String(s || '')
     .replace(/\([^)]*\)/g, ' ')
@@ -243,6 +264,14 @@ function cats() {
 }
 function catTitle(c) { return (CAT_EMOJI[c] ? CAT_EMOJI[c] + ' ' : '') + c; }
 
+function notify(msg) {
+  if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
+}
+function askConfirm(msg, onYes) {
+  if (tg && tg.showConfirm) tg.showConfirm(msg, ok => { if (ok) onYes(); });
+  else if (confirm(msg)) onYes();
+}
+
 async function api(action, payload) {
   const initData = tg ? tg.initData : '';
   if (!initData) throw new Error('no_telegram');
@@ -258,8 +287,28 @@ async function api(action, payload) {
   let data;
   try { data = JSON.parse(raw); }
   catch (e) { throw new Error('bad_response: HTTP ' + res.status + ' ' + raw.slice(0, 120)); }
-  if (!data.ok) throw new Error(data.error || 'error');
+  if (!data.ok) {
+    const err = new Error(data.error || 'error');
+    err.detail = data.detail || '';
+    throw err;
+  }
   return data.data;
+}
+
+function errText(e, fallback) {
+  const d = e.detail ? ' (' + e.detail + ')' : '';
+  if (e.message === 'order_closed') return 'Заказ уже закрыт.';
+  if (e.message === 'not_found') return 'Заказ не найден.';
+  if (e.message === 'not_ready') return 'Заказ не закрыт: не всё в наличии.\n' + (e.detail || '');
+  if (e.message === 'mismatch') return 'Не совпадают бронь или остаток товара' + d + '. Проверьте лист «Товары».';
+  if (e.message === 'bad_items') return 'Некорректные данные о товарах в заказе' + d + '.';
+  if (e.message === 'bad_date') return 'Дата не распознана. Выберите дату и, если нужно, время «с» и «до».';
+  if (e.message === 'too_long') return 'Слишком длинный текст: не более 200 символов.';
+  return fallback || 'Не удалось выполнить. Попробуйте ещё раз.';
+}
+function calendarNote(res) {
+  return res && res.calendar === 'error'
+    ? '\nВ таблице сохранено, но календарь не обновился.' : '';
 }
 
 function showError(e) {
@@ -301,7 +350,7 @@ function renderControls() {
   }
   if (tab === 'orders') {
     $search.style.display = '';
-    const defs = [['all', 'Все'], ['unpaid', '❌ Не оплачены'], ['paid', '✅ Оплачены']];
+    const defs = [['all', 'Все'], ['unpaid', '❌ Не оплачены'], ['paid', '✅ Оплачены'], ['wait', '⏳ Ждут поставку']];
     $chips.style.display = 'flex';
     $chips.innerHTML = defs.map(d =>
       '<button class="chip' + (orderFilter === d[0] ? ' active' : '') +
@@ -346,8 +395,9 @@ function renderStock() {
   const q = $search.value.trim().toLowerCase();
   const known = cats();
   let list = stock.filter(p => {
+    const np = String(p.cat).trim() === 'Новая партия';
     if (q && !(p.name + ' ' + p.pack).toLowerCase().includes(q)) return false;
-    if (!showZero && !(p.stock > 0)) return false;
+    if (!showZero && !(p.stock > 0) && !(np && p.reserved > 0)) return false;
     if (known.includes(stockFilter) && String(p.cat).trim() !== stockFilter) return false;
     if (stockFilter === '_avail' && !(p.avail > 0)) return false;
     if (stockFilter === '_reserved' && !(p.avail <= 0)) return false;
@@ -366,12 +416,18 @@ function renderStock() {
     any = true;
     html += '<h3>' + esc(catTitle(cat)) + '</h3>';
     for (const p of items) {
+      const unit = esc(p.unit || 'шт');
+      if (cat === 'Новая партия') {
+        html += '<div class="card"><div class="row"><div class="name">' + esc(p.name) +
+          '</div></div><div class="sub"><span class="badge warn">ждём поставку</span>Забронировано: ' +
+          qty(p.reserved) + ' ' + unit + '</div></div>';
+        continue;
+      }
       let badge;
       if (p.stock <= 0) badge = '<span class="badge no">нет в наличии</span>';
       else if (p.avail <= 0) badge = '<span class="badge no">забронировано</span>';
       else if (p.reserved > 0) badge = '<span class="badge warn">есть бронь</span>';
       else badge = '<span class="badge ok">доступно</span>';
-      const unit = esc(p.unit || 'шт');
       html += '<div class="card"><div class="row"><div class="name">' +
         esc(p.name) + ' ' + esc(p.pack) + '</div><div class="price">' + money(p.price) +
         '</div></div><div class="sub">' + badge + 'Доступно: ' + qty(p.avail) + ' ' + unit +
@@ -384,11 +440,31 @@ function renderStock() {
   $content.innerHTML = html;
 }
 
+function itemLines(o) {
+  return (o.items || []).map(i => {
+    if (i.np) {
+      const q = i.unit === 'кг' ? qty(i.qty) + ' кг' : qty(i.qty) + ' шт';
+      return '<li class="wait">' + esc(i.name) + ' — ' + q + ' ⏳ ждём поставку</li>';
+    }
+    const w = Number(i.waiting) || 0;
+    if (w <= 0) {
+      return '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' + money(i.qty * i.price) + '</li>';
+    }
+    let out = '';
+    if (Number(i.ready) > 0) {
+      out += '<li>' + esc(i.name) + ' × ' + qty(i.ready) + ' — ' + money(i.ready * i.price) + '</li>';
+    }
+    out += '<li class="wait">' + esc(i.name) + ' × ' + qty(w) + ' — ' + money(w * i.price) + ' ⏳ ждём поставку</li>';
+    return out;
+  }).join('');
+}
+
 function renderOrders() {
   const q = $search.value.trim().toLowerCase();
   let list = orders.filter(o => {
     if (orderFilter === 'paid' && !o.paid) return false;
     if (orderFilter === 'unpaid' && o.paid) return false;
+    if (orderFilter === 'wait' && !o.waiting) return false;
     if (!q) return true;
     const hay = String(o.client) + ' ' + String(o.id) + ' ' +
       (o.items || []).map(i => i.name).join(' ');
@@ -439,13 +515,11 @@ function renderOrders() {
     const open = expanded.has(o.id);
     const paid = o.paid ? '<span class="badge ok">оплачен</span>'
                         : '<span class="badge no">не оплачен</span>';
+    const wait = o.waiting ? '<span class="badge warn">⏳ ждёт поставку</span>' : '';
     const count = (o.items || []).length;
     let details;
     if (open) {
-      const items = (o.items || []).map(i =>
-        '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' +
-        money(Number(i.qty) * Number(i.price)) + '</li>').join('');
-      details = '<ul class="items">' + items + '</ul>' +
+      details = '<ul class="items">' + itemLines(o) + '</ul>' +
         '<div class="sub">🚚 ' + esc(o.delivery || '—') +
         (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
         (o.address ? '<div class="sub">📍 ' + esc(o.address) + '</div>' +
@@ -454,11 +528,15 @@ function renderOrders() {
           '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
           '</div>' : '') +
         (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '') +
-                '<div class="addrbtns">' +
+        '<div class="addrbtns">' +
+        '<button class="mini" data-edit="' + esc(o.id) + '">✏️ Изменить</button>' +
         '<button class="mini" data-paid="' + esc(o.id) + '" data-val="' +
         (o.paid ? '0' : '1') + '">' +
         (o.paid ? '↩️ Снять оплату' : '✅ Отметить оплату') + '</button>' +
+        '</div>' +
+        '<div class="addrbtns">' +
         '<button class="mini" data-issue="' + esc(o.id) + '">📦 Выдать</button>' +
+        '<button class="mini danger" data-cancel="' + esc(o.id) + '">❌ Отменить заказ</button>' +
         '</div>' +
         '<div class="more">Свернуть ▲</div>';
     } else {
@@ -468,7 +546,7 @@ function renderOrders() {
     html += '<div class="card click" data-oid="' + esc(o.id) + '">' +
       '<div class="row"><div class="name">' + esc(o.client) + '</div>' +
       '<div class="price">' + money(o.total) + '</div></div>' +
-      '<div class="sub">' + paid + esc(o.id) +
+      '<div class="sub">' + paid + wait + esc(o.id) +
       (o.date ? ' · 📅 ' + esc(fmtDate(o.date)) : '') +
       (o.date && timeText(o.date) ? ' · 🕒 ' + esc(timeText(o.date)) : '') +
       '</div>' + details +
@@ -477,6 +555,23 @@ function renderOrders() {
   html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
     '<button class="refresh" onclick="load(true)">Обновить</button>';
   $content.innerHTML = html;
+}
+
+function orderBadges(o) {
+  return (o.paid ? '<span class="badge ok">оплачен</span>' : '<span class="badge no">не оплачен</span>') +
+    (o.waiting ? '<span class="badge warn">⏳ ждёт поставку</span>' : '');
+}
+function mapOrderInfo(o) {
+  return '<ul class="items">' + itemLines(o) + '</ul>' +
+    '<div class="sub">🚚 ' + esc(o.delivery || '—') +
+    (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
+    (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '');
+}
+function mapButtons(o) {
+  return '<div class="addrbtns">' +
+    '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
+    '<button class="mini" data-issue="' + esc(o.id) + '">📦 Выдать</button>' +
+    '</div>';
 }
 
 function renderMap() {
@@ -490,12 +585,20 @@ function renderMap() {
   if (!mapObj) {
     mapObj = L.map('map').setView([52.23, 21.01], 11);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
     }).addTo(mapObj);
     mapLayer = L.layerGroup().addTo(mapObj);
+    mapObj.on('popupopen', ev => {
+      const el = ev.popup.getElement();
+      if (!el) return;
+      el.querySelectorAll('[data-map]').forEach(b => {
+        b.onclick = e => { e.stopPropagation(); openRoute(b.dataset.map); };
+      });
+      el.querySelectorAll('[data-issue]').forEach(b => {
+        b.onclick = e => { e.stopPropagation(); issueOrder(b, b.dataset.issue); };
+      });
+    });
   }
-
   mapLayer.clearLayers();
   const list = document.getElementById('mapList');
   list.innerHTML = '';
@@ -506,59 +609,24 @@ function renderMap() {
     return;
   }
 
-  function orderInfo(o) {
-    const items = (o.items || []).map(i =>
-      '<li>' + esc(i.name) + ' × ' + qty(i.qty) + ' — ' +
-      money(Number(i.qty) * Number(i.price)) + '</li>').join('');
-    return '<ul class="items">' + items + '</ul>' +
-      '<div class="sub">🚚 ' + esc(o.delivery || '—') +
-      (o.deliveryCost ? ' (' + money(o.deliveryCost) + ')' : '') + '</div>' +
-      (o.comment ? '<div class="sub">📝 ' + esc(o.comment) + '</div>' : '');
-  }
-
   rows.forEach(o => {
     const color = o.paid ? '#1b7a34' : '#b42318';
     const marker = L.circleMarker([o.lat, o.lng], {
-      radius: 9, color: color, fillColor: color,
-      fillOpacity: 0.85, weight: 2
+      radius: 9, color: color, fillColor: color, fillOpacity: 0.85, weight: 2
     }).addTo(mapLayer);
 
-    const popup = '<div class="pop"><div class="row"><div class="name">' +
-      esc(o.id) + ' · ' + esc(o.client) + '</div><div class="price">' +
-      money(o.total) + '</div></div>' +
-      '<div class="sub">' + (o.paid
-        ? '<span class="badge ok">оплачен</span>'
-        : '<span class="badge no">не оплачен</span>') +
-      (o.date ? '📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
-      '<div class="sub">📍 ' + esc(cleanAddr(o.address)) + '</div>' +
-      orderInfo(o) +
-      '<div class="addrbtns">' +
-      '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
-      '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
-      '</div></div>';
+    const head = '<div class="row"><div class="name">' + esc(o.id) + ' · ' + esc(o.client) +
+      '</div><div class="price">' + money(o.total) + '</div></div>' +
+      '<div class="sub">' + orderBadges(o) + (o.date ? '📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
+      '<div class="sub">📍 ' + esc(cleanAddr(o.address)) + '</div>' + mapOrderInfo(o) + mapButtons(o);
 
-    marker.bindPopup(popup, { maxWidth: 280 });
+    marker.bindPopup('<div class="pop">' + head + '</div>', { maxWidth: 280 });
 
     const item = document.createElement('div');
     item.className = 'map-item';
-    item.innerHTML = '<div class="row"><div class="name">' +
-      esc(o.id) + ' · ' + esc(o.client) + '</div><div class="price">' +
-      money(o.total) + '</div></div>' +
-      '<div class="sub">' + (o.paid
-        ? '<span class="badge ok">оплачен</span>'
-        : '<span class="badge no">не оплачен</span>') +
-      (o.date ? '📅 ' + esc(fmtDate(o.date)) : '') + '</div>' +
-      '<div class="sub">📍 ' + esc(cleanAddr(o.address)) + '</div>' +
-      orderInfo(o) +
-      '<div class="addrbtns">' +
-      '<button class="mini" data-map="' + esc(o.address) + '">🗺 Маршрут</button>' +
-      '<button class="mini" data-copy="' + esc(o.address) + '">📋 Скопировать</button>' +
-      '</div>';
+    item.innerHTML = head;
     item.querySelector('.addrbtns').onclick = ev => ev.stopPropagation();
-    item.onclick = () => {
-      mapObj.setView([o.lat, o.lng], 16);
-      marker.openPopup();
-    };
+    item.onclick = () => { mapObj.setView([o.lat, o.lng], 16); marker.openPopup(); };
     list.appendChild(item);
   });
 
@@ -576,87 +644,179 @@ function renderWeeks() {
   }
   let html = '<div class="summary"><span>Недель: <b>' + list.length + '</b></span>' +
     '<span>Считаются активные заказы с сегодняшнего дня</span></div>';
-
   list.forEach(w => {
-    html += '<div class="card"><div class="row"><div class="week-title">📅 ' +
-      esc(w.label) + '</div></div>';
+    html += '<div class="card"><div class="row"><div class="week-title">📅 ' + esc(w.label) + '</div></div>';
     if (!w.sections.length) {
       html += '<div class="sub">Закупка не требуется</div></div>';
       return;
     }
     w.sections.forEach(s => {
       const plain = Number(s.order) >= 10;
-      html += '<div class="week-sec">' + (plain ? esc(s.title) : esc(s.title)) + '</div>' +
-        '<ul class="items">' +
-        s.items.map(i => '<li>' + (plain ? '• ' : '') + esc(i.name) + ' — ' +
-          (i.unit === 'кг' ? qty(i.qty) + ' кг' : qty(i.qty) + ' шт') + '</li>').join('') +
-        '</ul>';
+      html += '<div class="week-sec">' + esc(s.title) + '</div>' +
+        '<ul class="items">' + s.items.map(i =>
+          '<li>' + (plain ? '• ' : '') + esc(i.name) + ' — ' +
+          (i.unit === 'кг' ? qty(i.qty) + ' кг' : qty(i.qty) + ' шт') + '</li>').join('') + '</ul>';
     });
     html += '</div>';
   });
-
   html += '<div class="upd">Обновлено в ' + timeStr() + '</div>' +
     '<button class="refresh" onclick="load(true)">Обновить</button>';
   $content.innerHTML = html;
 }
 
+function openRoute(addr) {
+  const u = mapsUrl(addr);
+  if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank');
+}
+
+function reloadAll() {
+  orders = null; mapData = null; weeks = null; stock = null;
+  return load(true);
+}
+
+function issueOrder(btn, id) {
+  const ask = 'Выдать заказ ' + id + '?\nОстатки уменьшатся, бронь снимется, заказ закроется.';
+  askConfirm(ask, () => {
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Выдаём…';
+    api('issue', { id: id }).then(res => {
+      notify('Заказ ' + id + ' выдан' + calendarNote(res));
+      reloadAll();
+    }).catch(e => {
+      btn.disabled = false; btn.textContent = old;
+      notify(errText(e, 'Не удалось выдать. Попробуйте ещё раз.'));
+      if (e.message === 'order_closed') reloadAll();
+    });
+  });
+}
+
+function cancelOrder(btn, id) {
+  const ask = 'Отменить заказ ' + id + '?\nБронь снимется, заказ закроется как отменённый.';
+  askConfirm(ask, () => {
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Отменяем…';
+    api('cancel', { id: id }).then(res => {
+      notify('Заказ ' + id + ' отменён' + calendarNote(res));
+      reloadAll();
+    }).catch(e => {
+      btn.disabled = false; btn.textContent = old;
+      notify(errText(e, 'Не удалось отменить. Попробуйте ещё раз.'));
+      if (e.message === 'order_closed') reloadAll();
+    });
+  });
+}
+
+function togglePaid(btn) {
+  const id = btn.dataset.paid;
+  const val = btn.dataset.val === '1';
+  btn.disabled = true; btn.textContent = 'Сохраняем…';
+  api('setPaid', { id: id, paid: val }).then(res => {
+    const o = orders.find(x => x.id === id);
+    if (o) o.paid = val;
+    if (res && res.calendar === 'error') notify('Оплата сохранена, но календарь не обновился.');
+    render();
+  }).catch(e => {
+    btn.disabled = false;
+    btn.textContent = val ? '✅ Отметить оплату' : '↩️ Снять оплату';
+    notify(errText(e, 'Не удалось сохранить. Попробуйте ещё раз.'));
+  });
+}
+
+function p2(v) { return ('0' + v).slice(-2); }
+function parseEditDate(s) {
+  const k = dateKey(s);
+  let d = '';
+  if (k > 0) { const t = String(k); d = t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6, 8); }
+  let from = '', to = '';
+  const m = /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(stripDate(s));
+  if (m) { from = p2(m[1]) + ':' + m[2]; to = p2(m[3]) + ':' + m[4]; }
+  return { d: d, from: from, to: to };
+}
+function composeDate(d, from, to) {
+  if (!d) return null;
+  const y = d.slice(0, 4), mo = d.slice(5, 7), da = d.slice(8, 10);
+  let s = da + '.' + mo + '.' + y;
+  if (from && to) s += ' ' + from + '-' + to;
+  return s;
+}
+
+function openEdit(id) {
+  const o = (orders || []).find(x => x.id === id);
+  if (!o) return;
+  const cur = parseEditDate(o.date);
+  const origDate = composeDate(cur.d, cur.from, cur.to);
+  const DELIV = [['pickup', 'Самовывоз'], ['warsaw', 'Доставка Варшава'], ['inpost', 'InPost / другой город']];
+  const curDeliv = (DELIV.find(x => x[1] === o.delivery) || [''])[0];
+  const delivOptions = (curDeliv ? '' : '<option value="">Текущая: ' + esc(o.delivery || '—') + ' (не менять)</option>') +
+    DELIV.map(x => '<option value="' + x[0] + '"' + (x[0] === curDeliv ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('');
+  const wrap = document.createElement('div');
+  wrap.className = 'modal';
+  wrap.innerHTML = '<div class="sheet">' +
+    '<h4>✏️ ' + esc(o.id) + ' · ' + esc(o.client) + '</h4>' +
+    '<label>Дата</label><input type="date" id="ed-date" value="' + esc(cur.d) + '">' +
+    '<div class="two"><div><label>Время с</label><input type="time" id="ed-from" value="' + esc(cur.from) + '"></div>' +
+    '<div><label>Время до</label><input type="time" id="ed-to" value="' + esc(cur.to) + '"></div></div>' +
+    '<div class="note">Время необязательно: оставьте оба поля пустыми, чтобы было только число.</div>' +
+    '<label>Тип доставки</label><select id="ed-deliv">' + delivOptions + '</select>' +
+    '<div class="note">Варшава: 15 zł, бесплатно от 200 zł. InPost: 30 zł, бесплатно от 600 zł. Итого пересчитается.</div>' +
+    '<label>Адрес</label><input type="text" id="ed-addr" maxlength="200" value="' + esc(o.address) + '">' +
+    '<label>Комментарий</label><textarea id="ed-comm" maxlength="200">' + esc(o.comment) + '</textarea>' +
+    '<div class="btns"><button id="ed-cancel">Закрыть</button>' +
+    '<button class="primary" id="ed-save">Сохранить</button></div></div>';
+  document.body.appendChild(wrap);
+  const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+  wrap.addEventListener('click', ev => { if (ev.target === wrap) close(); });
+  wrap.querySelector('#ed-cancel').onclick = close;
+  wrap.querySelector('#ed-save').onclick = () => {
+    const d = wrap.querySelector('#ed-date').value;
+    const from = wrap.querySelector('#ed-from').value;
+    const to = wrap.querySelector('#ed-to').value;
+    const addr = wrap.querySelector('#ed-addr').value.trim();
+    const comm = wrap.querySelector('#ed-comm').value.trim();
+    if (!d) { notify('Укажите дату заказа.'); return; }
+    if ((from && !to) || (!from && to)) { notify('Укажите время «с» и «до» или оставьте оба поля пустыми.'); return; }
+    if (from && to && to <= from) { notify('Время «до» должно быть позже времени «с».'); return; }
+    const patch = {};
+    const newDate = composeDate(d, from, to);
+    if (newDate !== origDate) patch.date = newDate;
+    const dv = wrap.querySelector('#ed-deliv').value;
+    if (dv && dv !== curDeliv) patch.delivery = dv;
+    if (addr !== (o.address || '')) patch.address = addr;
+    if (comm !== (o.comment || '')) patch.comment = comm;
+    if (!Object.keys(patch).length) { close(); return; }
+    const btn = wrap.querySelector('#ed-save');
+    btn.disabled = true; btn.textContent = 'Сохраняем…';
+    api('editOrder', { id: id, patch: patch }).then(res => {
+      close();
+      if (res && res.calendar === 'error') notify('Сохранено в таблице, но календарь не обновился.');
+      reloadAll();
+    }).catch(e => {
+      btn.disabled = false; btn.textContent = 'Сохранить';
+      notify(errText(e, 'Не удалось сохранить. Попробуйте ещё раз.'));
+      if (e.message === 'order_closed') { close(); reloadAll(); }
+    });
+  };
+}
+
 $content.addEventListener('click', ev => {
   const mb = ev.target.closest('[data-map]');
-  if (mb) {
-    const u = mapsUrl(mb.dataset.map);
-    if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank');
-    return;
-  }
+  if (mb) { openRoute(mb.dataset.map); return; }
+
   const cb = ev.target.closest('[data-copy]');
   if (cb) { copyText(cb.dataset.copy); return; }
+
   const pb = ev.target.closest('[data-paid]');
-  if (pb && tab === 'orders') {
-    const id = pb.dataset.paid;
-    const val = pb.dataset.val === '1';
-    pb.disabled = true;
-    pb.textContent = 'Сохраняем…';
-    api('setPaid', { id: id, paid: val }).then(() => {
-      const o = orders.find(x => x.id === id);
-      if (o) o.paid = val;
-      render();
-    }).catch(e => {
-      pb.disabled = false;
-      pb.textContent = val ? '✅ Отметить оплату' : '↩️ Снять оплату';
-      const msg = e.message === 'order_closed'
-        ? 'Заказ уже закрыт, оплату менять нельзя.'
-        : 'Не удалось сохранить. Попробуйте ещё раз.';
-      if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
-    });
-    return;
-  }
-    const ib = ev.target.closest('[data-issue]');
-  if (ib && tab === 'orders') {
-    const id = ib.dataset.issue;
-    const ask = 'Выдать заказ ' + id + '?\nОстатки уменьшатся, бронь снимется, заказ закроется.';
-    const go = () => {
-      ib.disabled = true;
-      ib.textContent = 'Выдаём…';
-      api('issue', { id: id }).then(() => {
-        orders = null;
-        mapData = null;
-        if (tg && tg.showAlert) tg.showAlert('Заказ ' + id + ' выдан');
-        load(true);
-      }).catch(e => {
-        ib.disabled = false;
-        ib.textContent = '📦 Выдать';
-        const msg = e.message === 'order_closed'
-          ? 'Заказ уже закрыт.'
-          : 'Не удалось выдать. Попробуйте ещё раз.';
-        if (tg && tg.showAlert) tg.showAlert(msg); else alert(msg);
-      });
-    };
-    if (tg && tg.showConfirm) {
-      tg.showConfirm(ask, ok => { if (ok) go(); });
-    } else if (confirm(ask)) {
-      go();
-    }
-    return;
-  }
+  if (pb && tab === 'orders') { togglePaid(pb); return; }
+
+  const eb = ev.target.closest('[data-edit]');
+  if (eb && tab === 'orders') { openEdit(eb.dataset.edit); return; }
+
+  const ib = ev.target.closest('[data-issue]');
+  if (ib && (tab === 'orders' || tab === 'map')) { issueOrder(ib, ib.dataset.issue); return; }
+
+  const xb = ev.target.closest('[data-cancel]');
+  if (xb && tab === 'orders') { cancelOrder(xb, xb.dataset.cancel); return; }
+
   if (tab !== 'orders') return;
   const card = ev.target.closest('[data-oid]');
   if (!card) return;
